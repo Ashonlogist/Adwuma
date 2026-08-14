@@ -160,4 +160,27 @@ const rss = withFeed.sources.find((s) => s.type === 'rss')
 assert.equal((rss?.config.feeds as Array<{ url: string }> | undefined)?.[0]?.url, 'https://example.com/feed.xml')
 console.log('✓ rss feed config saved')
 
+// 12. Ads (monetization) — seeded slot visible, save/delete round-trips
+const ads = await db.listAds('feed')
+assert.ok(ads.length > 0 && ads[0].kind === 'sponsored', 'seeded feed ad present')
+const createdAd = await db.saveAd({
+  kind: 'sponsored',
+  placement: 'sidebar',
+  title: 'Sidebar test ad',
+  body: 'Body',
+  cta_label: 'Go',
+  cta_url: 'https://example.com/x',
+  enabled: true,
+  starts_at: null,
+  ends_at: null,
+})
+const updated = await db.saveAd(
+  { ...createdAd, title: 'Sidebar test ad v2' },
+  createdAd.id,
+)
+assert.equal(updated.title, 'Sidebar test ad v2', 'ad update round-trips')
+await db.deleteAd(createdAd.id)
+assert.equal((await db.listAds('sidebar')).some((a) => a.id === createdAd.id), false, 'ad deleted')
+console.log('✓ ads saved, updated, deleted')
+
 console.log('\nAll smoke tests passed.')

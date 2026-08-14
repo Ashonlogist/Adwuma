@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import {
@@ -21,11 +21,12 @@ import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Slider } from '@/components/ui/slider'
 import { PageHeader } from '@/components/page-header'
+import { SponsoredAd } from '@/components/sponsored-ad'
 import { useAppState } from '@/hooks/use-app-state'
 import * as db from '@/lib/db'
 import * as ai from '@/lib/ai'
 import { formatSalary, formatRelative } from '@/lib/format'
-import type { Job, JobWithCompany } from '@/lib/types'
+import type { Ad, Job, JobWithCompany } from '@/lib/types'
 
 function scoreColor(score: number) {
   if (score >= 75) return 'bg-emerald-500/15 text-emerald-600 border-emerald-500/30'
@@ -45,6 +46,20 @@ export function JobsPage() {
   const [scoring, setScoring] = useState<Record<string, boolean>>({})
   const [addOpen, setAddOpen] = useState(false)
   const [findOpen, setFindOpen] = useState(false)
+  const [feedAds, setFeedAds] = useState<Ad[]>([])
+
+  useEffect(() => {
+    let alive = true
+    db
+      .listAds('feed')
+      .then((ads) => {
+        if (alive) setFeedAds(ads)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
 
   const load = useMemo(() => {
     return async (f: { search?: string; country?: string } = {}) => {
@@ -199,16 +214,29 @@ export function JobsPage() {
         />
       ) : (
         <div className="space-y-3">
-          {filtered.map((job) => (
-            <JobCard
-              key={job.id}
-              job={job}
-              scoring={Boolean(scoring[job.id])}
-              onScore={() => scoreNow(job)}
-              onArchive={() => archive(job)}
-              onDraft={() => navigate(`/jobs/${job.id}/draft`)}
-            />
-          ))}
+          {filtered.flatMap((job, i) => {
+            const cards = [
+              <JobCard
+                key={job.id}
+                job={job}
+                scoring={Boolean(scoring[job.id])}
+                onScore={() => scoreNow(job)}
+                onArchive={() => archive(job)}
+                onDraft={() => navigate(`/jobs/${job.id}/draft`)}
+              />,
+            ]
+            if (i > 0 && i % 4 === 3 && feedAds.length > 0) {
+              const ad = feedAds[(i / 4 - 1) % feedAds.length]
+              cards.push(
+                <SponsoredAd
+                  key={`ad-${ad.id}-${i}`}
+                  ad={ad}
+                  className="border-primary/20"
+                />,
+              )
+            }
+            return cards
+          })}
         </div>
       )}
     </div>

@@ -12,6 +12,10 @@ import {
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/hooks/use-auth'
 import { useAppState } from '@/hooks/use-app-state'
+import { SponsoredAd } from '@/components/sponsored-ad'
+import { useEffect, useState } from 'react'
+import * as db from '@/lib/db'
+import type { Ad } from '@/lib/types'
 
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: BarChart3 },
@@ -28,6 +32,20 @@ export function AppShell() {
   const { hasProfile } = useAppState()
   const location = useLocation()
   const inAuth = location.pathname.startsWith('/auth')
+  const [sidebarAds, setSidebarAds] = useState<Ad[]>([])
+
+  useEffect(() => {
+    let alive = true
+    db
+      .listAds('sidebar')
+      .then((ads) => {
+        if (alive) setSidebarAds(ads)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
 
   if (inAuth) return <Outlet />
 
@@ -66,6 +84,11 @@ export function AppShell() {
               </NavLink>
             ))}
           </nav>
+          {sidebarAds[0] && (
+            <div className="px-3 pb-3">
+              <SponsoredAd ad={sidebarAds[0]} variant="banner" />
+            </div>
+          )}
           <div className="border-t p-3">
             <div className="rounded-md bg-muted p-3 text-xs text-muted-foreground">
               <p className="truncate font-medium text-foreground">{email}</p>

@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { env } from './env'
 import type {
+  Ad,
   AppConfig,
   Application,
   CandidateProfile,
@@ -29,6 +30,7 @@ export type Database = {
       applications: Table<Application>
       target_companies: Table<TargetCompany>
       app_config: Table<AppConfig>
+      ads: Table<Ad>
     }
     Views: Record<string, never>
     Functions: Record<string, never>

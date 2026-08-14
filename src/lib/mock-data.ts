@@ -4,6 +4,7 @@
 
 import { DEFAULT_SOURCES } from './constants'
 import type {
+  Ad,
   AppConfig,
   Application,
   CandidateProfile,
@@ -570,6 +571,24 @@ export const demoAppConfig: AppConfig = {
   updated_at: daysAgo(2),
 }
 
+export const demoAds: Ad[] = [
+  {
+    id: '00000000-0000-0000-0000-000000000600',
+    owner_id: demoOwnerId,
+    kind: 'sponsored',
+    placement: 'feed',
+    title: 'Micro-soldering certification courses',
+    body: 'Component-level repair training with EU-recognized certification. Flexible online + lab format.',
+    cta_label: 'Browse courses',
+    cta_url: 'https://www.example.com/training',
+    enabled: true,
+    starts_at: null,
+    ends_at: null,
+    created_at: daysAgo(3),
+    updated_at: daysAgo(1),
+  },
+]
+
 export type DemoSchema = {
   candidate_profile: CandidateProfile[]
   companies: Company[]
@@ -578,4 +597,5 @@ export type DemoSchema = {
   applications: Application[]
   target_companies: TargetCompany[]
   app_config: AppConfig[]
+  ads: Ad[]
 }

@@ -177,6 +177,37 @@ export type AppConfig = {
   updated_at: string
 }
 
+export type AdKind = 'sponsored' | 'adsense' | 'affiliate'
+export type AdPlacement = 'feed' | 'sidebar'
+
+export type Ad = {
+  id: string
+  owner_id: string
+  kind: AdKind
+  placement: AdPlacement
+  title: string
+  body: string | null
+  cta_label: string
+  cta_url: string
+  enabled: boolean
+  starts_at: string | null
+  ends_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type AdInput = {
+  kind: AdKind
+  placement: AdPlacement
+  title: string
+  body: string | null
+  cta_label: string
+  cta_url: string
+  enabled: boolean
+  starts_at: string | null
+  ends_at: string | null
+}
+
 // ---------------- API / AI payloads ----------------
 
 export type RankedJobResult = {

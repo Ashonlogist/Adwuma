@@ -20,9 +20,13 @@ import {
   demoOwnerId,
   demoProfile,
   demoTargetCompanies,
+  demoAds,
   type DemoSchema,
 } from './mock-data'
 import type {
+  Ad,
+  AdInput,
+  AdPlacement,
   AppConfig,
   Application,
   ApplicationWithRelations,
@@ -57,6 +61,7 @@ function loadDemo(): DemoSchema {
     applications: demoApplications,
     target_companies: demoTargetCompanies,
     app_config: [demoAppConfig],
+    ads: demoAds,
   }
 }
 
@@ -953,6 +958,82 @@ export async function saveAppConfig(
     .single()
   if (error) throw new Error(error.message)
   return data as AppConfig
+}
+
+// ---------------------------------------------------------------------------
+// Ads (monetization)
+// ---------------------------------------------------------------------------
+
+export async function listAds(placement?: AdPlacement): Promise<Ad[]> {
+  const owner = await ownerId()
+  const now = new Date().toISOString()
+  if (isDemo()) {
+    return getDemo().ads.filter(
+      (a) =>
+        a.owner_id === owner &&
+        a.enabled &&
+        (!a.starts_at || a.starts_at <= now) &&
+        (!a.ends_at || a.ends_at >= now) &&
+        (!placement || a.placement === placement),
+    )
+  }
+  const sb = getSupabase()!
+  let q = sb.from('ads').select('*').eq('owner_id', owner).eq('enabled', true)
+  if (placement) q = q.eq('placement', placement)
+  const { data, error } = await q
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as Ad[]).filter(
+    (a) => (!a.starts_at || a.starts_at <= now) && (!a.ends_at || a.ends_at >= now),
+  )
+}
+
+export async function saveAd(input: AdInput, id?: string): Promise<Ad> {
+  const owner = await ownerId()
+  const now = new Date().toISOString()
+  if (isDemo()) {
+    const data = getDemo()
+    if (id) {
+      const existing = data.ads.find((a) => a.id === id)
+      if (existing) Object.assign(existing, input, { updated_at: now })
+      return data.ads.find((a) => a.id === id)!
+    }
+    const created: Ad = { id: uid(), owner_id: owner, ...input, created_at: now, updated_at: now }
+    data.ads.push(created)
+    persistDemo(data)
+    return created
+  }
+  const sb = getSupabase()!
+  if (id) {
+    const { data, error } = await sb
+      .from('ads')
+      .update({ ...input, owner_id: owner })
+      .eq('id', id)
+      .eq('owner_id', owner)
+      .select('*')
+      .single()
+    if (error) throw new Error(error.message)
+    return data as Ad
+  }
+  const { data, error } = await sb
+    .from('ads')
+    .insert({ owner_id: owner, ...input })
+    .select('*')
+    .single()
+  if (error) throw new Error(error.message)
+  return data as Ad
+}
+
+export async function deleteAd(id: string): Promise<void> {
+  const owner = await ownerId()
+  if (isDemo()) {
+    const data = getDemo()
+    data.ads = data.ads.filter((a) => a.id !== id)
+    persistDemo(data)
+    return
+  }
+  const sb = getSupabase()!
+  const { error } = await sb.from('ads').delete().eq('id', id).eq('owner_id', owner)
+  if (error) throw new Error(error.message)
 }
 
 // ---------------------------------------------------------------------------
