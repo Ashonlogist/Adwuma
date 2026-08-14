@@ -114,16 +114,39 @@ export async function saveProfile(
 ): Promise<CandidateProfile> {
   const owner = await ownerId()
   const now = new Date().toISOString()
+  // Only these columns belong to the user; id/owner_id/timestamps are server-managed.
+  const persistable = {
+    full_name: profile.full_name,
+    email: profile.email,
+    phone: profile.phone,
+    whatsapp: profile.whatsapp,
+    passport_country: profile.passport_country,
+    passport_expiry: profile.passport_expiry,
+    passport_number: profile.passport_number,
+    primary_trade: profile.primary_trade,
+    skills: profile.skills,
+    brands: profile.brands,
+    years_experience: profile.years_experience,
+    certifications: profile.certifications,
+    languages: profile.languages,
+    target_countries: profile.target_countries,
+    open_to_any_country: profile.open_to_any_country,
+    relocation_timeline: profile.relocation_timeline,
+    salary_floor: profile.salary_floor,
+    willingness_notes: profile.willingness_notes,
+    bio: profile.bio,
+    portfolio: profile.portfolio,
+  }
   if (isDemo()) {
     const data = getDemo()
     const existing = data.candidate_profile.find((p) => p.owner_id === owner)
     if (existing) {
-      Object.assign(existing, profile, { owner_id: owner, updated_at: now })
+      Object.assign(existing, persistable, { owner_id: owner, updated_at: now })
     } else {
       data.candidate_profile.push({
         id: uid(),
         owner_id: owner,
-        ...profile,
+        ...persistable,
         created_at: now,
         updated_at: now,
       } as CandidateProfile)
@@ -140,7 +163,7 @@ export async function saveProfile(
   if (existing) {
     const { data, error } = await sb
       .from('candidate_profile')
-      .update({ ...profile, owner_id: owner })
+      .update({ ...persistable })
       .eq('owner_id', owner)
       .select('*')
       .single()
@@ -149,7 +172,7 @@ export async function saveProfile(
   }
   const { data, error } = await sb
     .from('candidate_profile')
-    .insert({ ...profile, owner_id: owner })
+    .insert({ ...persistable, owner_id: owner })
     .select('*')
     .single()
   if (error) throw new Error(error.message)
