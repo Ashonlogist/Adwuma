@@ -56,6 +56,7 @@ export function JobDraftPage() {
   const [drafts, setDrafts] = useState<DraftedMessage[]>([])
   const [saving, setSaving] = useState(false)
   const [stage, setStage] = useState<Stage>('loading')
+  const [websiteInput, setWebsiteInput] = useState('')
 
   useEffect(() => {
     if (!jobId) return
@@ -115,10 +116,29 @@ export function JobDraftPage() {
       setJob(refreshed)
       setCompanyStage('done')
       setStage('discover-contacts')
-      toast.success('Company resolved — website found.')
+      if (refreshed?.company?.website) {
+        toast.success('Company resolved — official website found.')
+      } else {
+        toast.info('No website found automatically — add one below to continue.')
+      }
     } catch (err) {
       setCompanyStage('error')
       toast.error(err instanceof Error ? err.message : 'Could not resolve company')
+    }
+  }
+
+  async function saveWebsite() {
+    if (!job?.company || !websiteInput.trim()) return
+    const raw = websiteInput.trim()
+    const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
+    try {
+      await db.updateCompany(job.company.id, { website: url })
+      const refreshed = await db.getJob(job.id)
+      setJob(refreshed)
+      setWebsiteInput('')
+      toast.success('Website saved.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save website')
     }
   }
 
@@ -128,6 +148,11 @@ export function JobDraftPage() {
     try {
       const company = await db.getCompany(job.company_id)
       if (!company) throw new Error('Company not found')
+      if (!company.website) {
+        setDiscoveryStage('idle')
+        toast.error('This company has no website yet — add one in Step 1 first.')
+        return
+      }
       const found = await ai.discoverContacts(company)
       const saved: Contact[] = []
       for (const c of found) {
@@ -289,16 +314,31 @@ export function JobDraftPage() {
           </div>
         )}
         {companyStage === 'done' && (
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <Badge variant="outline" className="gap-1 border-emerald-500/30 bg-emerald-500/15 text-emerald-600">
-              <Check className="size-3" /> {job?.company_name}
-            </Badge>
-            {job?.company?.website && (
-              <a href={job.company.website} target="_blank" rel="noreferrer" className="text-primary underline-offset-2 hover:underline">
-                {job.company.website}
-              </a>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <Badge variant="outline" className="gap-1 border-emerald-500/30 bg-emerald-500/15 text-emerald-600">
+                <Check className="size-3" /> {job?.company_name}
+              </Badge>
+              {job?.company?.website && (
+                <a href={job.company.website} target="_blank" rel="noreferrer" className="text-primary underline-offset-2 hover:underline">
+                  {job.company.website}
+                </a>
+              )}
+              {job?.company?.country && <span className="text-muted-foreground">{job.company.country}</span>}
+            </div>
+            {!job?.company?.website && (
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <Input
+                  value={websiteInput}
+                  onChange={(e) => setWebsiteInput(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && void saveWebsite()}
+                  placeholder="e.g. https://example.com"
+                />
+                <Button className="w-full sm:w-auto" onClick={saveWebsite} disabled={!websiteInput.trim()}>
+                  <Globe className="size-4" /> Save website & continue
+                </Button>
+              </div>
             )}
-            {job?.company?.country && <span className="text-muted-foreground">{job.company.country}</span>}
           </div>
         )}
         {companyStage === 'error' && (

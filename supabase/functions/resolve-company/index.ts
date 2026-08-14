@@ -38,6 +38,89 @@ function slugify(name: string): string {
     .slice(0, 30)
 }
 
+const EXCLUDED_HOSTS = [
+  'linkedin.com',
+  'facebook.com',
+  'twitter.com',
+  'x.com',
+  'instagram.com',
+  'indeed.com',
+  'naukrigulf.com',
+  'glassdoor.com',
+  'bayt.com',
+  'gulftalent.com',
+  'wikipedia.org',
+  'yelp.com',
+  'yellowpages.com',
+  'duckduckgo.com',
+]
+
+function pickBestOrigin(urls: string[]): string | null {
+  for (const raw of urls) {
+    try {
+      const u = new URL(raw)
+      const registrable = u.hostname.toLowerCase().split('.').slice(-2).join('.')
+      if (EXCLUDED_HOSTS.includes(registrable)) continue
+      return u.origin
+    } catch {
+      // malformed url — skip
+    }
+  }
+  return null
+}
+
+/** Free, keyless search tier so resolution works out of the box. */
+async function searchViaDuckDuckGo(name: string): Promise<string | null> {
+  const q = encodeURIComponent(`${name} official website`)
+
+  // Instant Answer JSON is light; coverage is spotty but zero-cost.
+  try {
+    const res = await fetch(`https://api.duckduckgo.com/?q=${q}&format=json&no_html=1&no_redirect=1`, {
+      headers: { 'user-agent': 'AdwumaJobAssistant/1.0 (company resolution)' },
+    })
+    if (res.ok) {
+      const data = await res.json()
+      const urls: string[] = []
+      if (typeof data.AbstractURL === 'string' && data.AbstractURL) urls.push(data.AbstractURL)
+      const walk = (topics: unknown) => {
+        for (const t of (topics as Array<{ Topics?: unknown[]; FirstURL?: string }>) ?? []) {
+          if (Array.isArray(t.Topics) && t.Topics.length) walk(t.Topics)
+          if (typeof t.FirstURL === 'string' && t.FirstURL) urls.push(t.FirstURL)
+        }
+      }
+      walk(data.RelatedTopics)
+      const hit = pickBestOrigin(urls)
+      if (hit) return hit
+    }
+  } catch {
+    // fall through to HTML search
+  }
+
+  // Rich results endpoint. Parses the redirect links DuckDuckGo wraps results in.
+  try {
+    const res = await fetch(`https://html.duckduckgo.com/html/?q=${q}`, {
+      headers: {
+        'user-agent':
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+        accept: 'text/html,application/xhtml+xml',
+      },
+    })
+    if (!res.ok) return null
+    const html = await res.text()
+    const urls: string[] = []
+    for (const m of html.matchAll(/uddg=([^&"']+)/gi)) {
+      try {
+        urls.push(decodeURIComponent(m[1]))
+      } catch {
+        // skip malformed redirect target
+      }
+    }
+    return pickBestOrigin(urls)
+  } catch {
+    return null
+  }
+}
+
 async function searchViaTavily(name: string): Promise<string | null> {
   const key = Deno.env.get('TAVILY_API_KEY')
   if (!key) return null
@@ -90,6 +173,7 @@ Deno.serve(async (req) => {
 
     const searched = await searchViaTavily(name)
     if (searched) website = searched
+    if (!website) website = await searchViaDuckDuckGo(name)
 
     if (!website) {
       const slug = slugify(name)
