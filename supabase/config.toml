@@ -21,7 +21,7 @@ additional_redirect_urls = ["http://localhost:5173", "https://localhost:5173"]
 
 [edge_runtime]
 enabled = true
-policy = "one_worker_per_loop"
+policy = "per_worker"
 inspector_port = 8083
 
 # User-triggered functions: keep JWT verification (browser sends the user's token).

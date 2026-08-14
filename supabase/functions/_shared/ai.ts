@@ -2,20 +2,39 @@
 // plus polite fetching utilities for contact discovery.
 
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
+const GEMINI_URL =
+  'https://generativelanguage.googleapis.com/v1beta/models'
 
 export type ClaudeResult = {
   text: string
   model: string
 }
 
+/**
+ * Ask an LLM for text. Provider order:
+ *   1. Anthropic (CLAUDE_MODEL) if ANTHROPIC_API_KEY is set
+ *   2. Google Gemini free tier if GEMINI_API_KEY is set
+ * Throws if neither is configured so callers can degrade gracefully.
+ */
 export async function callClaude(opts: {
   system: string
   prompt: string
   json?: boolean
   maxTokens?: number
 }): Promise<string> {
-  const key = Deno.env.get('ANTHROPIC_API_KEY')
-  if (!key) throw new Error('ANTHROPIC_API_KEY is not set')
+  const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY')
+  const geminiKey = Deno.env.get('GEMINI_API_KEY')
+  if (anthropicKey) return callAnthropic(opts, anthropicKey)
+  if (geminiKey) return callGemini(opts, geminiKey)
+  throw new Error('No AI provider configured (set ANTHROPIC_API_KEY or GEMINI_API_KEY)')
+}
+
+async function callAnthropic(opts: {
+  system: string
+  prompt: string
+  json?: boolean
+  maxTokens?: number
+}, key: string): Promise<string> {
   const model = Deno.env.get('CLAUDE_MODEL') ?? 'claude-sonnet-4-5'
   const res = await fetch(ANTHROPIC_URL, {
     method: 'POST',
@@ -39,6 +58,37 @@ export async function callClaude(opts: {
   const text = data.content
     ?.filter((b: { type: string }) => b.type === 'text')
     .map((b: { text: string }) => b.text)
+    .join('\n')
+  if (opts.json) return stripJson(text ?? '')
+  return text ?? ''
+}
+
+async function callGemini(opts: {
+  system: string
+  prompt: string
+  json?: boolean
+  maxTokens?: number
+}, key: string): Promise<string> {
+  const model = Deno.env.get('GEMINI_MODEL') ?? 'gemini-2.5-flash'
+  const res = await fetch(
+    `${GEMINI_URL}/${model}:generateContent?key=${key}`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: opts.system }] },
+        contents: [{ role: 'user', parts: [{ text: opts.prompt }] }],
+        generationConfig: { maxOutputTokens: opts.maxTokens ?? 2048 },
+      }),
+    },
+  )
+  if (!res.ok) {
+    const body = await res.text()
+    throw new Error(`Gemini ${res.status}: ${body.slice(0, 300)}`)
+  }
+  const data = await res.json()
+  const text = data.candidates?.[0]?.content?.parts
+    ?.map((p: { text?: string }) => p.text ?? '')
     .join('\n')
   if (opts.json) return stripJson(text ?? '')
   return text ?? ''

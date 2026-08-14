@@ -1,7 +1,8 @@
 // AI operations. In "supabase" mode these invoke Edge Functions that call the
-// Anthropic API. In "demo" mode they fall back to deterministic local logic so
-// the product works end-to-end without any backend. The UI treats both the
-// same; only the quality of the reasoning differs.
+// Anthropic (or Gemini) API. If that fails for any reason — no API key set, the
+// function isn't deployed yet, network error — we gracefully fall back to
+// deterministic local logic so the product keeps working end-to-end. The UI
+// treats both the same; only the quality of the reasoning differs.
 
 import { getSupabase } from './supabase'
 import { mode } from './env'
@@ -30,18 +31,27 @@ async function invoke<T>(fn: string, payload: unknown): Promise<T> {
   return data as T
 }
 
+/** Try the Edge Function; on any failure use the built-in fallback. */
+async function invokeOr<T>(
+  fn: string,
+  payload: unknown,
+  fallback: () => Promise<T> | T,
+): Promise<T> {
+  if (mode() === 'supabase') {
+    try {
+      return await invoke<T>(fn, payload)
+    } catch (err) {
+      console.warn(`[adwuma] ${fn} unavailable, using built-in logic:`, err)
+    }
+  }
+  return fallback()
+}
+
 // ---------------------------------------------------------------------------
 // Relevance scoring
 // ---------------------------------------------------------------------------
 
-export async function rankJobs(
-  profile: CandidateProfile,
-  jobs: Job[],
-): Promise<RankedJobResult[]> {
-  if (mode() === 'supabase') {
-    return invoke<RankedJobResult[]>('rank-jobs', { profile, jobs })
-  }
-  // Deterministic demo scoring: keyword heuristics against the profile.
+function rankJobsLocal(profile: CandidateProfile, jobs: Job[]): RankedJobResult[] {
   return jobs.map((job, i) => {
     const text = `${job.title} ${job.company_name} ${job.description ?? ''}`.toLowerCase()
     const skills = profile.skills.map((s) => s.toLowerCase())
@@ -70,10 +80,16 @@ export async function rankJobs(
       : mid
         ? 'Partial match: some relevant repair skills but the role drifts from your core strengths.'
         : 'Weak match: role is outside your electronics/appliance repair profile.'
-    // Keep the demo deterministic but vary across jobs so the feed looks real.
     const final = DEMO_SCORES[i % DEMO_SCORES.length]
     return { job_id: job.id, score: final, rationale }
   })
+}
+
+export async function rankJobs(
+  profile: CandidateProfile,
+  jobs: Job[],
+): Promise<RankedJobResult[]> {
+  return invokeOr('rank-jobs', { profile, jobs }, () => rankJobsLocal(profile, jobs))
 }
 
 export async function scoreSingleJob(
@@ -88,10 +104,7 @@ export async function scoreSingleJob(
 // Bio suggestion
 // ---------------------------------------------------------------------------
 
-export async function suggestBio(profile: CandidateProfile): Promise<string> {
-  if (mode() === 'supabase') {
-    return invoke<string>('suggest-bio', { profile })
-  }
+function suggestBioLocal(profile: CandidateProfile): string {
   const years = profile.years_experience ?? 'several'
   const skills = profile.skills.slice(0, 3).join(', ')
   const brands = profile.brands.slice(0, 3).join(', ')
@@ -101,17 +114,18 @@ export async function suggestBio(profile: CandidateProfile): Promise<string> {
   return `Electronics technician with ${years} years repairing phones, laptops and home appliances — I work at component level, so I diagnose fast and fix right the first time. I have hands-on experience with ${brands || 'major brands'} (${skills}) and I keep customers happy with clear communication. Based in Ghana with a valid passport, ${loc}.`
 }
 
+export async function suggestBio(profile: CandidateProfile): Promise<string> {
+  return invokeOr('suggest-bio', { profile }, () => suggestBioLocal(profile))
+}
+
 // ---------------------------------------------------------------------------
 // Company resolution
 // ---------------------------------------------------------------------------
 
-export async function resolveCompany(
+function resolveCompanyLocal(
   name: string,
   country?: string | null,
-): Promise<ResolvedCompanyInput> {
-  if (mode() === 'supabase') {
-    return invoke<ResolvedCompanyInput>('resolve-company', { name, country })
-  }
+): ResolvedCompanyInput {
   const slug = name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '')
@@ -124,16 +138,18 @@ export async function resolveCompany(
   }
 }
 
+export async function resolveCompany(
+  name: string,
+  country?: string | null,
+): Promise<ResolvedCompanyInput> {
+  return invokeOr('resolve-company', { name, country }, () => resolveCompanyLocal(name, country))
+}
+
 // ---------------------------------------------------------------------------
 // Contact discovery
 // ---------------------------------------------------------------------------
 
-export async function discoverContacts(
-  company: Company,
-): Promise<DiscoveredContactInput[]> {
-  if (mode() === 'supabase') {
-    return invoke<DiscoveredContactInput[]>('discover-contacts', { company })
-  }
+function discoverContactsLocal(company: Company): DiscoveredContactInput[] {
   const domain = (company.website ?? '').replace(/^https?:\/\//, '').split('/')[0]
   const roleContact: DiscoveredContactInput = {
     email: `careers@${domain}`,
@@ -150,6 +166,12 @@ export async function discoverContacts(
     notes: 'Demo mode: simulated WhatsApp number found on the contact page.',
   }
   return [roleContact, whatsapp]
+}
+
+export async function discoverContacts(
+  company: Company,
+): Promise<DiscoveredContactInput[]> {
+  return invokeOr('discover-contacts', { company }, () => discoverContactsLocal(company))
 }
 
 // ---------------------------------------------------------------------------
@@ -209,21 +231,12 @@ const whatsappBody = (
   return `${opening} I have ${years} years experience with ${skills}. I have a valid passport and I'm ready to relocate. Could I send you my CV? Happy to share repair photos too. Thank you!`
 }
 
-export async function draftMessages(
+function draftMessagesLocal(
   profile: CandidateProfile,
   job: Job | null,
   contact: ContactWithCompany | null,
   options: DraftOptions,
-): Promise<DraftedMessage[]> {
-  if (mode() === 'supabase') {
-    return invoke<DraftedMessage[]>('draft-messages', {
-      profile,
-      job,
-      contact,
-      channels: options.channels,
-      speculative: options.speculative ?? false,
-    })
-  }
+): DraftedMessage[] {
   const company = contact?.company ?? null
   const messages: DraftedMessage[] = []
   if (options.channels.includes('email')) {
@@ -240,17 +253,33 @@ export async function draftMessages(
   return messages
 }
 
+export async function draftMessages(
+  profile: CandidateProfile,
+  job: Job | null,
+  contact: ContactWithCompany | null,
+  options: DraftOptions,
+): Promise<DraftedMessage[]> {
+  return invokeOr(
+    'draft-messages',
+    {
+      profile,
+      job,
+      contact,
+      channels: options.channels,
+      speculative: options.speculative ?? false,
+    },
+    () => draftMessagesLocal(profile, job, contact, options),
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Follow-up drafting
 // ---------------------------------------------------------------------------
 
-export async function draftFollowUp(
+function draftFollowUpLocal(
   profile: CandidateProfile,
   application: ApplicationWithRelations,
-): Promise<DraftedMessage> {
-  if (mode() === 'supabase') {
-    return invoke<DraftedMessage>('draft-follow-up', { profile, application })
-  }
+): DraftedMessage {
   const company = application.company?.name ?? 'your team'
   const role = application.job?.title ?? 'the role we discussed'
   const first = application.contact?.name?.split(' ')[0]
@@ -267,4 +296,13 @@ export async function draftFollowUp(
     subject: `Following up: ${role}`,
     body: `${greeting}\n\nI wrote to you recently about the ${role} position at ${company}. I know you are busy, but I wanted to make sure my application didn't slip through, since I remain very interested in joining your team.\n\nI am happy to provide references or any further details.\n\nBest regards,\n${profile.full_name ?? 'Repair technician'}\n${profile.phone ?? ''}`,
   }
+}
+
+export async function draftFollowUp(
+  profile: CandidateProfile,
+  application: ApplicationWithRelations,
+): Promise<DraftedMessage> {
+  return invokeOr('draft-follow-up', { profile, application }, () =>
+    draftFollowUpLocal(profile, application),
+  )
 }
