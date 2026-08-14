@@ -15,7 +15,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { useMonetization } from '@/hooks/use-monetization'
 import * as db from '@/lib/db'
 import { isSupabaseConfigured } from '@/lib/env'
-import type { Ad, AdInput, GmailAccount, MonetizationMode, RssFeedConfig, SourceConfig } from '@/lib/types'
+import type { Ad, AdInput, GmailAccount, MonetizationMode, PlatformEmailStatus, RssFeedConfig, SourceConfig } from '@/lib/types'
 
 const BLANK_AD: AdInput = {
   kind: 'sponsored',
@@ -30,7 +30,7 @@ const BLANK_AD: AdInput = {
 }
 
 export function SettingsPage() {
-  const { config, refresh } = useAppState()
+  const { config, profile, refresh } = useAppState()
   const { isDemo, resetDemo } = useAuth()
   const { mode: siteMode, refresh: refreshMonetization } = useMonetization()
   const [modeSel, setModeSel] = useState<MonetizationMode>(siteMode)
@@ -48,15 +48,18 @@ export function SettingsPage() {
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null)
   const [gmail, setGmail] = useState<GmailAccount | null>(null)
   const [gmailBusy, setGmailBusy] = useState(false)
+  const [emailStatus, setEmailStatus] = useState<PlatformEmailStatus | null>(null)
+  const [testing, setTesting] = useState(false)
 
   useEffect(() => {
     let alive = true
-    Promise.all([db.listAds(), db.isAdmin(), db.listGmailAccount()])
-      .then(([rows, admin, acc]) => {
+    Promise.all([db.listAds(), db.isAdmin(), db.listGmailAccount(), db.getPlatformEmailStatus()])
+      .then(([rows, admin, acc, mail]) => {
         if (!alive) return
         setAds(rows)
         setIsAdmin(admin)
         setGmail(acc)
+        setEmailStatus(mail)
       })
       .catch(() => {})
     return () => {
@@ -101,6 +104,23 @@ export function SettingsPage() {
       toast.error(err instanceof Error ? err.message : 'Could not disconnect Gmail')
     } finally {
       setGmailBusy(false)
+    }
+  }
+
+  async function sendTest() {
+    const to = profile?.email
+    if (!to) {
+      toast.error('No email on your profile yet — add one first.')
+      return
+    }
+    setTesting(true)
+    try {
+      await db.sendTestEmail(to)
+      toast.success(`Test email sent to ${to} — check your inbox.`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not send test email')
+    } finally {
+      setTesting(false)
     }
   }
 
@@ -360,6 +380,46 @@ export function SettingsPage() {
                 {gmailBusy && <Loader2 className="size-4 animate-spin" />}
                 <Mail className="size-4" /> Connect Gmail
               </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Platform email (your domain)</CardTitle>
+          <CardDescription>
+            Adwuma's own mail — welcome messages, subscription receipts, and alerts — sent from your
+            domain. Outreach to companies still goes from each user's Gmail.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {emailStatus?.configured ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Badge className="gap-1 border-emerald-500/30 bg-emerald-500/15 text-emerald-600">
+                  <Mail className="size-3" /> Connected
+                </Badge>
+                <span className="text-sm text-muted-foreground">sends from {emailStatus.from}</span>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => void sendTest()} disabled={testing}>
+                {testing && <Loader2 className="size-4 animate-spin" />}
+                Send test email
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-2 text-sm">
+              <p className="text-xs text-muted-foreground">
+                {emailStatus?.reason ?? 'Not configured yet.'} Add the <code className="rounded bg-muted px-1">RESEND_API_KEY</code>{' '}
+                and <code className="rounded bg-muted px-1">RESEND_FROM</code> secrets to enable welcome emails, payment
+                receipts, and alerts from your own domain.
+              </p>
+              {profile?.email && !isDemo && (
+                <Button variant="outline" size="sm" onClick={() => void sendTest()} disabled={testing}>
+                  {testing && <Loader2 className="size-4 animate-spin" />}
+                  Send test email
+                </Button>
+              )}
             </div>
           )}
         </CardContent>

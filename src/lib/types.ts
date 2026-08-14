@@ -142,6 +142,13 @@ export type GmailAccount = {
   updated_at: string
 }
 
+/** Live state of the platform email system (owner's domain via Resend). */
+export type PlatformEmailStatus = {
+  configured: boolean
+  from?: string
+  reason?: string
+}
+
 export type TargetCompany = {
   id: string
   owner_id: string

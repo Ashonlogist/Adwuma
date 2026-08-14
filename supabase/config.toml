@@ -82,6 +82,11 @@ verify_jwt = false
 [functions.gmail-send]
 verify_jwt = true
 
+# Platform notifications (welcome, receipts, test) from the owner's domain.
+# Called by the browser and by paystack-webhook (service role).
+[functions.send-email]
+verify_jwt = true
+
 # Reply watcher: cron hits it as the service role, the tracker's Refresh button
 # hits it as the signed-in user.
 [functions.gmail-sync]

@@ -40,6 +40,7 @@ import type {
   JobCandidate,
   JobWithCompany,
   MonetizationMode,
+  PlatformEmailStatus,
   SiteConfig,
   Subscription,
   TargetCompany,
@@ -184,10 +185,11 @@ export async function saveProfile(
   }
   const { data, error } = await sb
     .from('candidate_profile')
-    .insert({ ...persistable, owner_id: owner })
+    .insert({ owner_id: owner, ...persistable, created_at: now, updated_at: now })
     .select('*')
     .single()
   if (error) throw new Error(error.message)
+  if (persistable.email) void sendWelcomeEmail(persistable.email, persistable.full_name ?? '')
   return data as CandidateProfile
 }
 
@@ -1148,6 +1150,34 @@ export async function syncGmailReplies(): Promise<{ updated: number }> {
   const res = (await invokeFn('gmail-sync', {})) as { updated?: number; error?: string }
   if (res.error) throw new Error(res.error)
   return { updated: res.updated ?? 0 }
+}
+
+// ---------------------------------------------------------------------------
+// Platform email (owner's domain — welcome, receipts, test)
+// ---------------------------------------------------------------------------
+
+/** Whether the platform email system (Resend + the owner's domain) is live. */
+export async function getPlatformEmailStatus(): Promise<PlatformEmailStatus> {
+  if (isDemo()) return { configured: false, reason: 'Available in live mode only.' }
+  const res = (await invokeFn('send-email', { action: 'status' })) as PlatformEmailStatus & { error?: string }
+  return { configured: res.configured, from: res.from, reason: res.reason ?? res.error }
+}
+
+/** Sends the welcome email for a newly-created profile. Never throws. */
+export async function sendWelcomeEmail(email: string, name: string): Promise<void> {
+  if (isDemo()) return
+  try {
+    await invokeFn('send-email', { to: email, template: 'welcome', data: { name } })
+  } catch {
+    // Platform email may not be configured yet — never block profile saving.
+  }
+}
+
+/** Sends a test message to verify the platform email system end-to-end. */
+export async function sendTestEmail(to: string): Promise<void> {
+  if (isDemo()) throw new Error('Platform email is not available in demo mode.')
+  const res = (await invokeFn('send-email', { to, template: 'test' })) as { ok?: boolean; error?: string }
+  if (!res.ok) throw new Error(res.error ?? 'Could not send test email')
 }
 
 // ---------------------------------------------------------------------------
