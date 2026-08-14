@@ -25,6 +25,9 @@ const ALL_COUNTRIES = [
 // the defaults the client hands back in settings.
 const DEFAULT_COUNTRIES = ['gb', 'de', 'pl', 'nl', 'es', 'ca', 'nz', 'sg', 'za']
 
+// Keep the feed curated, not flooded: cap fresh inserts per scheduled run.
+const MAX_NEW_PER_RUN = 60
+
 type Profile = {
   owner_id: string
   primary_trade?: string | null
@@ -51,7 +54,7 @@ function buildOrQuery(profile?: Profile | null): string {
     .map((s) => s.trim().toLowerCase().slice(0, 32))
   const terms = [...new Set(pool)]
     .sort((a, b) => termPriority(b) - termPriority(a))
-    .slice(0, 6)
+    .slice(0, 4)
   if (terms.length === 0) return 'job'
   return terms.join(',')
 }
@@ -119,6 +122,7 @@ Deno.serve(async (req) => {
 
       const orQuery = buildOrQuery(profile)
       for (const country of countries) {
+        if (totalIngested >= MAX_NEW_PER_RUN) break
         if (!ALL_COUNTRIES.includes(country)) continue
         try {
           const data = await fetchAdzunaPage(appId, appKey, country, orQuery)

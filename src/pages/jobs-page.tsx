@@ -26,6 +26,7 @@ import { SponsoredAd } from '@/components/sponsored-ad'
 import { SubscribePanel } from '@/components/subscribe-panel'
 import { useAppState } from '@/hooks/use-app-state'
 import { useMonetization } from '@/hooks/use-monetization'
+import { cn } from '@/lib/utils'
 import * as db from '@/lib/db'
 import * as ai from '@/lib/ai'
 import { formatSalary, formatRelative } from '@/lib/format'
@@ -46,8 +47,10 @@ export function JobsPage() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [country, setCountry] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'scored' | 'new'>('all')
   const [threshold, setThreshold] = useState<number>(config?.relevance_threshold ?? 50)
   const [showAll, setShowAll] = useState(false)
+  const [visibleCount, setVisibleCount] = useState(25)
   const [scoring, setScoring] = useState<Record<string, boolean>>({})
   const [addOpen, setAddOpen] = useState(false)
   const [findOpen, setFindOpen] = useState(false)
@@ -85,9 +88,21 @@ export function JobsPage() {
   })
 
   const filtered = useMemo(() => {
-    if (showAll) return jobs
-    return jobs.filter((j) => (j.relevance_score ?? 0) >= threshold)
-  }, [jobs, threshold, showAll])
+    let rows = jobs
+    if (statusFilter === 'scored') rows = rows.filter((j) => j.relevance_status === 'scored')
+    if (statusFilter === 'new') rows = rows.filter((j) => j.relevance_status !== 'scored')
+    if (!showAll) rows = rows.filter((j) => (j.relevance_score ?? 0) >= threshold)
+    return [...rows].sort((a, b) => {
+      const aScored = a.relevance_score ?? -1
+      const bScored = b.relevance_score ?? -1
+      if (aScored >= 0 && bScored >= 0) return bScored - aScored
+      if (aScored >= 0) return -1
+      if (bScored >= 0) return 1
+      return (b.posted_date ?? '').localeCompare(a.posted_date ?? '')
+    })
+  }, [jobs, statusFilter, threshold, showAll])
+
+  const visibleJobs = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount])
 
   const countries = useMemo(
     () => Array.from(new Set(jobs.map((j) => j.country).filter(Boolean))) as string[],
@@ -160,7 +175,7 @@ export function JobsPage() {
 
       <Card>
         <CardContent className="space-y-4 pt-6">
-          <div className="grid gap-4 sm:grid-cols-[1fr_auto_auto]">
+          <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
             <div className="relative">
               <Input
                 value={search}
@@ -188,22 +203,50 @@ export function JobsPage() {
               Filter
             </Button>
           </div>
-          <div className="flex flex-wrap items-center gap-4 pt-1">
-            <div className="flex w-64 flex-col gap-1.5">
-              <Label className="text-xs text-muted-foreground">
-                Minimum relevance: <span className="font-semibold text-foreground">{threshold}</span>
-              </Label>
-              <Slider value={[threshold]} onValueChange={([v]) => setThreshold(v ?? 50)} min={0} max={100} step={5} />
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1 rounded-lg bg-muted p-1">
+              {(
+                [
+                  ['all', 'All'],
+                  ['scored', 'Scored'],
+                  ['new', 'New'],
+                ] as Array<[typeof statusFilter, string]>
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  onClick={() => setStatusFilter(value)}
+                  className={cn(
+                    'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                    statusFilter === value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground',
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
-              Show all (ignore threshold)
-            </label>
-            {unscored > 0 && (
-              <Badge variant="outline" className="text-muted-foreground">
-                {unscored} unscored
-              </Badge>
-            )}
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex w-48 items-center gap-2 sm:w-64">
+                <Label className="shrink-0 text-xs text-muted-foreground">Score ≥</Label>
+                <Slider
+                  value={[threshold]}
+                  onValueChange={([v]) => setThreshold(v ?? 50)}
+                  min={0}
+                  max={100}
+                  step={5}
+                />
+                <span className="w-6 text-right text-xs font-medium tabular-nums">{threshold}</span>
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+                Show all
+              </label>
+              {unscored > 0 && (
+                <Badge variant="outline" className="text-muted-foreground">
+                  {unscored} unscored
+                </Badge>
+              )}
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -227,7 +270,7 @@ export function JobsPage() {
         />
       ) : (
         <div className="space-y-3">
-          {filtered.flatMap((job, i) => {
+          {visibleJobs.flatMap((job, i) => {
             const cards = [
               <JobCard
                 key={job.id}
@@ -251,6 +294,17 @@ export function JobsPage() {
             }
             return cards
           })}
+          <div className="flex items-center justify-between pt-2">
+            <p className="text-xs text-muted-foreground">
+              {filtered.length} job{filtered.length === 1 ? '' : 's'}
+              {statusFilter !== 'all' ? ` · ${statusFilter}` : ''}
+            </p>
+            {visibleJobs.length < filtered.length && (
+              <Button variant="outline" size="sm" onClick={() => setVisibleCount((c) => c + 25)}>
+                Load more
+              </Button>
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -308,73 +362,80 @@ function JobCard({
   const [expanded, setExpanded] = useState(false)
   const score = job.relevance_score
   return (
-    <Card>
-      <CardContent className="pt-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+    <Card className="overflow-hidden">
+      <CardContent className="space-y-3 pt-5">
+        <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="font-semibold">{job.title}</h3>
-              {score != null ? (
-                <Badge variant="outline" className={scoreColor(score)}>
-                  {score}/100
-                </Badge>
-              ) : (
-                <Badge variant="outline" className="text-muted-foreground">
-                  unscored
-                </Badge>
-              )}
-              <Badge variant="secondary">{job.source}</Badge>
-            </div>
-            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-              <span className="flex items-center gap-1">
-                <Building2 className="size-3.5" /> {job.company_name}
-              </span>
-              {job.location && (
-                <span className="flex items-center gap-1">
-                  <MapPin className="size-3.5" /> {job.location}
-                  {job.country ? `, ${job.country}` : ''}
-                </span>
-              )}
-              <span>{formatSalary(job.salary_min, job.salary_max, job.salary_currency)}</span>
-              <span>{job.posted_date ? `Posted ${formatRelative(job.posted_date)}` : ''}</span>
-            </div>
+            <h3 className="font-semibold leading-snug">{job.title}</h3>
+            <p className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-muted-foreground">
+              <Building2 className="size-3.5 shrink-0" />
+              <span className="truncate">{job.company_name}</span>
+            </p>
           </div>
-          <div className="flex gap-2">
-            {score == null &&
-              (premiumGated ? (
-                <Badge variant="outline" className="text-muted-foreground">
-                  <Lock className="mr-1 size-3" /> Premium
-                </Badge>
-              ) : (
-                <Button variant="outline" size="sm" onClick={onScore} disabled={scoring}>
-                  {scoring ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-                  Score
-                </Button>
-              ))}
-            <Button size="sm" onClick={onDraft}>
-              Match & draft <ArrowRight className="size-4" />
-            </Button>
-            <Button variant="ghost" size="icon" onClick={onArchive} aria-label="Archive job">
-              <Archive className="size-4" />
-            </Button>
-          </div>
+          {score != null ? (
+            <Badge variant="outline" className={cn('shrink-0', scoreColor(score))}>
+              {score}/100
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="shrink-0 text-muted-foreground">
+              new
+            </Badge>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+          {job.location && (
+            <span className="flex items-center gap-1">
+              <MapPin className="size-3.5" /> {job.location}
+              {job.country ? `, ${job.country}` : ''}
+            </span>
+          )}
+          {formatSalary(job.salary_min, job.salary_max, job.salary_currency) && (
+            <span>{formatSalary(job.salary_min, job.salary_max, job.salary_currency)}</span>
+          )}
+          {job.posted_date && <span>{formatRelative(job.posted_date)}</span>}
+          <Badge variant="secondary" className="text-[10px]">
+            {job.source}
+          </Badge>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+          {score == null &&
+            (premiumGated ? (
+              <Badge variant="outline" className="text-muted-foreground">
+                <Lock className="mr-1 size-3" /> Premium
+              </Badge>
+            ) : (
+              <Button variant="outline" size="sm" onClick={onScore} disabled={scoring}>
+                {scoring ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+                Score
+              </Button>
+            ))}
+          <Button size="sm" onClick={onDraft}>
+            Match & draft <ArrowRight className="size-4" />
+          </Button>
+          <Button variant="ghost" size="icon" onClick={onArchive} aria-label="Archive job" className="ml-auto">
+            <Archive className="size-4" />
+          </Button>
         </div>
 
         {score != null && job.relevance_rationale && (
-          <p className="mt-3 rounded-md bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
+          <p className="rounded-md bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
             <span className="font-medium text-foreground">Why:</span> {job.relevance_rationale}
           </p>
         )}
 
-        <button
-          onClick={() => setExpanded((v) => !v)}
-          className="mt-3 text-sm font-medium text-primary underline-offset-2 hover:underline"
-        >
-          {expanded ? 'Hide description' : 'Show description'}
-        </button>
-        {expanded && (
-          <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{job.description}</p>
-        )}
+        <div>
+          <button
+            onClick={() => setExpanded((v) => !v)}
+            className="text-sm font-medium text-primary underline-offset-2 hover:underline"
+          >
+            {expanded ? 'Hide description' : 'Show description'}
+          </button>
+          {expanded && (
+            <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{job.description}</p>
+          )}
+        </div>
       </CardContent>
     </Card>
   )
