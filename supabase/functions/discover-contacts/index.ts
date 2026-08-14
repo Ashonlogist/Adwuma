@@ -7,13 +7,40 @@ import { corsHeaders } from '../_shared/cors.ts'
 // patterns are "inferred" and clearly flagged. An optional verification step
 // upgrades inferred addresses to "verified".
 
-const COMMON_PATHS = ['', '/careers', '/contact', '/contact-us', '/about', '/about-us', '/team', '/join', '/jobs', '/career']
+// Paths guessed directly. Most contact/about pages are found by following the
+// links on the homepage instead (people don't keep to a fixed URL scheme).
+const COMMON_PATHS = [
+  '',
+  '/contact',
+  '/contact-us',
+  '/about',
+  '/about-us',
+  '/team',
+  '/careers',
+  '/career',
+  '/jobs',
+  '/impressum',
+  '/imprint',
+  '/en/contact',
+  '/en/contact-us',
+]
+
+// Followed when they appear in an anchor href or its visible text.
+const CONTACT_LINK_RE = /contact|about|team|people|leadership|who-we-are|impressum|imprint|get-in-touch|enquir|inquir|office|location|branch|reach/i
+// Cross-domain hubs (e.g. corporate.example.com) are followed when they show
+// up on the homepage or when the plain site yields nothing useful.
+const HOST_HINT_RE = /corporate|company|group|careers|jobs|about|contact|media|newsroom/i
+const PHONE_WORDS = /whatsapp|phone|call|hotline|helpline|mobile|telefon|contact/i
+
+const MAX_PAGES = 16
+const TARGET_EMAILS = 6
 
 const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g
 const MAILTO_RE = /mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/gi
 const WAME_RE = /(?:wa\.me\/)(\d{8,15})/gi
 const WAPI_RE = /(?:api\.whatsapp\.com\/send\?phone=)(\d{8,15})/gi
 const PHONE_RE = /\+\d{8,15}/g
+const TEL_RE = /tel:(\+?\d[\d\s().-]{6,20})/gi
 const LINKEDIN_RE = /https?:\/\/(?:www\.|ae\.)?linkedin\.com\/in\/[A-Za-z0-9._-]{1,80}/gi
 const FACEBOOK_RE = /https?:\/\/(?:www\.|m\.)?facebook\.com\/[A-Za-z0-9.]{3,80}/gi
 const INSTAGRAM_RE = /https?:\/\/(?:www\.)?instagram\.com\/[A-Za-z0-9._]{1,80}/gi
@@ -87,9 +114,14 @@ function extractRawContacts(html: string, pageUrl: string): RawContact[] {
   const was = new Set<string>()
   for (const m of html.matchAll(WAME_RE)) was.add(m[1])
   for (const m of html.matchAll(WAPI_RE)) was.add(m[1])
-  // A +phone that appears near the word WhatsApp on the page.
+  for (const m of html.matchAll(TEL_RE)) {
+    const digits = m[1].replace(/[\s().-]/g, '')
+    if (/^\+\d{8,15}$/.test(digits)) was.add(digits.slice(1))
+  }
+  // A +phone that appears near the word WhatsApp (or another phone-ish word)
+  // on the page — this is how footers and contact pages usually list numbers.
   const lower = html.toLowerCase()
-  if (lower.includes('whatsapp')) {
+  if (PHONE_WORDS.test(lower)) {
     for (const m of html.matchAll(PHONE_RE)) {
       const num = m[0].replace(/\D/g, '')
       if (num.length >= 8 && num.length <= 15) was.add(num)
@@ -144,6 +176,56 @@ function extractRawContacts(html: string, pageUrl: string): RawContact[] {
   return out
 }
 
+/** Returns plausible origins to crawl: the root plus common corporate hubs. */
+function candidateOrigins(root: string): string[] {
+  try {
+    const u = new URL(root)
+    const host = u.hostname.replace(/^www\./, '')
+    const out = [u.origin]
+    for (const sub of ['corporate', 'www', 'en']) {
+      const o = `https://${sub}.${host}`
+      if (o !== u.origin) out.push(o)
+    }
+    return out
+  } catch {
+    return [root]
+  }
+}
+
+/**
+ * Finds internal links worth visiting (contact/about/team pages). Follows
+ * cross-domain hubs only when they look like corporate/group/careers sites.
+ */
+function extractCandidateLinks(html: string, pageUrl: string, origins: string[]): string[] {
+  const out = new Set<string>()
+  const registrable = new URL(origins[0]).hostname.split('.').slice(-2).join('.')
+  for (const m of html.matchAll(/<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const href = m[1].trim()
+    if (/^(mailto:|tel:|#|javascript:|data:)/i.test(href)) continue
+    const text = m[2]
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 120)
+    try {
+      const u = new URL(href, pageUrl)
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') continue
+      const sameOrigin = origins.includes(u.origin)
+      // Only follow cross-domain links that stay inside the company's own
+      // domain family (e.g. corporate.zalando.com) and look like a hub.
+      const sameRegistrable = u.hostname.split('.').slice(-2).join('.') === registrable
+      if (!sameOrigin && !(sameRegistrable && HOST_HINT_RE.test(u.hostname))) continue
+      if (CONTACT_LINK_RE.test(`${u.pathname} ${u.hostname} ${text}`)) {
+        out.add(u.origin + u.pathname)
+      }
+    } catch {
+      // malformed link — skip
+    }
+  }
+  return [...out]
+}
+
 async function verifyEmail(email: string): Promise<boolean> {
   const mode = Deno.env.get('EMAIL_VERIFY_PROVIDER')
   if (mode === 'neverthrow') {
@@ -178,20 +260,53 @@ Deno.serve(async (req) => {
     }
 
     const root = new URL(website).origin
+    const origins = candidateOrigins(root)
     const found: RawContact[] = []
-    const visited: string[] = []
+    const visited = new Set<string>()
+    const queue: string[] = []
 
-    for (const path of COMMON_PATHS) {
-      const url = new URL(path, root)
-      if (visited.includes(url.pathname)) continue
-      visited.push(url.pathname)
-      if (!(await robotsAllowed(url))) continue
-      const html = await politeFetch(url.toString())
-      if (html) {
-        found.push(...extractRawContacts(html, url.toString()))
+    // Seed with guessed paths, then let the homepage's own links take over.
+    for (const p of COMMON_PATHS) {
+      const u = new URL(p, origins[0])
+      queue.push(u.origin + u.pathname)
+    }
+    let hubsQueued = false
+
+    const emailCount = () => found.filter((c) => c.email).length
+
+    let fetched = 0
+    for (let i = 0; i < queue.length; i++) {
+      if (fetched >= MAX_PAGES) break
+      const url = queue[i]
+      if (visited.has(url)) continue
+      visited.add(url)
+      try {
+        if (!(await robotsAllowed(new URL(url)))) continue
+      } catch {
+        continue
       }
+      const html = await politeFetch(url)
+      if (html) {
+        found.push(...extractRawContacts(html, url))
+        // Contact/about links are what a human would click next — crawl them
+        // immediately instead of burying them behind the remaining guesses.
+        const links = extractCandidateLinks(html, url, origins).filter(
+          (l) => !visited.has(l) && !queue.includes(l),
+        )
+        if (links.length) queue.splice(i + 1, 0, ...links)
+      }
+      fetched++
+      // If we still have no real address, try corporate/www/en hubs next —
+      // high priority, spliced in right after the current page. Social-only
+      // links are weak, so don't let them stop the deeper search.
+      if (!hubsQueued && fetched >= 4 && !found.some((c) => c.email)) {
+        hubsQueued = true
+        queue.splice(i + 1, 0, ...origins.slice(1).map((o) => o + '/'))
+      }
+      // Social-only links are weak, so only stop early once we actually have
+      // enough real addresses to be useful.
+      if (emailCount() >= TARGET_EMAILS) break
       await sleep(400) // polite pacing
-      if (found.filter((c) => c.email || c.whatsapp_number || c.linkedin_url || c.facebook_url || c.instagram_url).length >= 8) break
     }
 
     // Deduplicate.
