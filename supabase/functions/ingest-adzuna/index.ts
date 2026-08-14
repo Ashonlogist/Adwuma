@@ -55,8 +55,12 @@ function buildOrQuery(profile?: Profile | null): string {
   const terms = [...new Set(pool)]
     .sort((a, b) => termPriority(b) - termPriority(a))
     .slice(0, 4)
-  if (terms.length === 0) return 'job'
-  return terms.join(',')
+  // Always ask for visa-sponsored roles: for Ghana-based seekers they are the
+  // difference between a viable move and a costly dead end.
+  const visa = 'visa sponsorship'
+  const final = terms.slice(0, 3)
+  final.push(visa)
+  return final.join(',')
 }
 
 async function fetchAdzunaPage(appId: string, appKey: string, country: string, orQuery: string, page = 1) {

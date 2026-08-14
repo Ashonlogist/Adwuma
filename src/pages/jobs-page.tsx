@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import {
   ArrowRight,
   Archive,
+  BadgeCheck,
   Briefcase,
   Building2,
   Loader2,
@@ -30,6 +31,7 @@ import { cn } from '@/lib/utils'
 import * as db from '@/lib/db'
 import * as ai from '@/lib/ai'
 import { formatSalary, formatRelative } from '@/lib/format'
+import { detectVisa } from '@/lib/visa'
 import type { Ad, Job, JobWithCompany } from '@/lib/types'
 
 function scoreColor(score: number) {
@@ -50,6 +52,7 @@ export function JobsPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'scored' | 'new'>('all')
   const [threshold, setThreshold] = useState<number>(config?.relevance_threshold ?? 50)
   const [showAll, setShowAll] = useState(false)
+  const [visaOnly, setVisaOnly] = useState(false)
   const [visibleCount, setVisibleCount] = useState(25)
   const [scoring, setScoring] = useState<Record<string, boolean>>({})
   const [addOpen, setAddOpen] = useState(false)
@@ -92,15 +95,17 @@ export function JobsPage() {
     if (statusFilter === 'scored') rows = rows.filter((j) => j.relevance_status === 'scored')
     if (statusFilter === 'new') rows = rows.filter((j) => j.relevance_status !== 'scored')
     if (!showAll) rows = rows.filter((j) => (j.relevance_score ?? 0) >= threshold)
+    if (visaOnly) rows = rows.filter((j) => detectVisa(j.description) === 'yes')
     return [...rows].sort((a, b) => {
-      const aScored = a.relevance_score ?? -1
-      const bScored = b.relevance_score ?? -1
+      const boost = (j: JobWithCompany) => (j.relevance_score != null && detectVisa(j.description) === 'yes' ? 8 : 0)
+      const aScored = (a.relevance_score ?? -1) + boost(a)
+      const bScored = (b.relevance_score ?? -1) + boost(b)
       if (aScored >= 0 && bScored >= 0) return bScored - aScored
       if (aScored >= 0) return -1
       if (bScored >= 0) return 1
       return (b.posted_date ?? '').localeCompare(a.posted_date ?? '')
     })
-  }, [jobs, statusFilter, threshold, showAll])
+  }, [jobs, statusFilter, threshold, showAll, visaOnly])
 
   const visibleJobs = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount])
 
@@ -245,6 +250,10 @@ export function JobsPage() {
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
                 Show all
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={visaOnly} onChange={(e) => setVisaOnly(e.target.checked)} />
+                Visa sponsorship
               </label>
               {unscored > 0 && (
                 <Badge variant="outline" className="text-muted-foreground">
@@ -402,6 +411,14 @@ function JobCard({
           <Badge variant="secondary" className="text-[10px]">
             {job.source}
           </Badge>
+          {detectVisa(job.description) === 'yes' && (
+            <Badge
+              variant="outline"
+              className="border-emerald-500/30 bg-emerald-500/15 text-emerald-600"
+            >
+              <BadgeCheck className="mr-1 size-3" /> Visa sponsorship
+            </Badge>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 border-t pt-3">
