@@ -87,6 +87,12 @@ verify_jwt = true
 [functions.send-email]
 verify_jwt = true
 
+# Daily digest: "we found new job matches for you", emailed from the owner's
+# domain. Runs after the 03:30 ingestion+scoring window.
+[functions.send-match-alerts]
+verify_jwt = false
+schedule = "15 6 * * *"
+
 # Reply watcher: cron hits it as the service role, the tracker's Refresh button
 # hits it as the signed-in user.
 [functions.gmail-sync]
