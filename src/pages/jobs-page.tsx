@@ -654,7 +654,7 @@ function AddJobDialog({ onAdded }: { onAdded: (jobId: string) => void }) {
         <DialogTitle>{stage === 'form' ? 'Add a job manually' : 'Scoring…'}</DialogTitle>
         <DialogDescription>
           {stage === 'form'
-            ? 'Paste a job link or job description you found. Adwuma never scrapes job boards — you paste, we process.'
+            ? 'Paste a job link or job description you found. Adwuma Wura never scrapes job boards — you paste, we process.'
             : 'Checking this job against your profile…'}
         </DialogDescription>
       </DialogHeader>

@@ -69,7 +69,7 @@ export function AppShell() {
               <Wrench className="size-4" />
             </div>
             <div>
-              <p className="text-sm font-semibold leading-tight">Adwuma</p>
+              <p className="text-sm font-semibold leading-tight">Adwuma Wura</p>
               <p className="text-[11px] leading-tight text-muted-foreground">Job outreach, manual by design</p>
             </div>
           </div>
@@ -130,7 +130,7 @@ export function AppShell() {
             {mode === 'donation' && !isSupporting && !dismissedSupport && (
               <div className="mb-4 flex items-start justify-between gap-3 rounded-lg border bg-card p-3 shadow-sm">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">Adwuma is free — but every month costs real money to run.</p>
+                  <p className="text-sm font-medium">Adwuma Wura is free — but every month costs real money to run.</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     Support it with GHS 5/month (MoMo or card), completely optional.
                   </p>
@@ -143,7 +143,7 @@ export function AppShell() {
                   }
                   className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
                 >
-                  <BadgeCheck className="size-3.5" /> Support Adwuma
+                  <BadgeCheck className="size-3.5" /> Support Adwuma Wura
                 </button>
                 <button
                   onClick={() => setDismissedSupport(true)}

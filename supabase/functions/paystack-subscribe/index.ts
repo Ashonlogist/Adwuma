@@ -80,7 +80,7 @@ Deno.serve(async (req) => {
     let plan
     try {
       plan = await paystackFetch(key, '/plan', {
-        name: 'Adwuma Supporter (GHS 5 / month)',
+        name: 'Adwuma Wura Supporter (GHS 5 / month)',
         amount: AMOUNT_PESEWAS,
         interval: 'monthly',
         currency: 'GHS',

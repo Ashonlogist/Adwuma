@@ -103,7 +103,7 @@ export function TargetsPage() {
             <div>
               <p className="font-medium">No target companies yet</p>
               <p className="text-sm text-muted-foreground">
-                Add the employers you most want to work for. Adwuma will check their careers pages and help you
+                Add the employers you most want to work for. Adwuma Wura will check their careers pages and help you
                 write a proactive outreach.
               </p>
             </div>

@@ -59,7 +59,7 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={profile?.full_name ? `Salam, ${profile.full_name.split(' ')[0]}` : 'Welcome to Adwuma'}
+        title={profile?.full_name ? `Salam, ${profile.full_name.split(' ')[0]}` : 'Welcome to Adwuma Wura'}
         description="A calm queue of well-matched, well-drafted opportunities. You review, you send."
       />
 

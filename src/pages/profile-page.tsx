@@ -191,7 +191,7 @@ export function ProfilePage() {
     <div className="space-y-6">
       <PageHeader
         title={isNew ? 'Set up your profile' : 'My profile'}
-        description="Everything Adwuma personalizes against — scoring, contacts and drafts all read from here."
+        description="Everything Adwuma Wura personalizes against — scoring, contacts and drafts all read from here."
         actions={
           <Button onClick={form.handleSubmit(onSave)} disabled={saving}>
             {saving && <Loader2 className="size-4 animate-spin" />}

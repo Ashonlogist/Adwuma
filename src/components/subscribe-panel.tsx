@@ -28,9 +28,9 @@ export function SubscribePanel({ variant = 'card' }: { variant?: 'card' | 'paywa
   const [busy, setBusy] = useState(false)
 
   const voluntary = mode === 'donation'
-  const title = voluntary ? 'Support Adwuma' : 'Adwuma Premium'
+  const title = voluntary ? 'Support Adwuma Wura' : 'Adwuma Wura Premium'
   const subtitle = voluntary
-    ? 'Adwuma is free for job-seekers. If it helps, chip in GHS 5/month — completely optional.'
+    ? 'Adwuma Wura is free for job-seekers. If it helps, chip in GHS 5/month — completely optional.'
     : 'Unlock everything with GHS 5/month.'
 
   async function subscribe() {
@@ -90,7 +90,7 @@ export function SubscribePanel({ variant = 'card' }: { variant?: 'card' | 'paywa
             <Button onClick={() => void subscribe()} disabled={busy}>
               {busy && <Loader2 className="size-4 animate-spin" />}
               <Heart className="size-4" />
-              {voluntary ? 'Support Adwuma — GHS 5/mo' : trialActive ? 'Continue with Premium' : 'Subscribe — GHS 5/mo'}
+              {voluntary ? 'Support Adwuma Wura — GHS 5/mo' : trialActive ? 'Continue with Premium' : 'Subscribe — GHS 5/mo'}
             </Button>
             {!voluntary && <span className="text-xs text-muted-foreground">Cancel anytime. MoMo or card.</span>}
           </div>
@@ -99,7 +99,7 @@ export function SubscribePanel({ variant = 'card' }: { variant?: 'card' | 'paywa
 
       {isSupporting && (
         <p className="mt-3 text-sm text-muted-foreground">
-          Thank you for keeping Adwuma running. Your support directly funds the AI that finds and scores your
+          Thank you for keeping Adwuma Wura running. Your support directly funds the AI that finds and scores your
           jobs.
         </p>
       )}

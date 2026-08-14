@@ -27,7 +27,7 @@ export function AuthPage() {
             <div className="mb-2 flex size-10 items-center justify-center rounded-md bg-primary text-primary-foreground">
               <Wrench className="size-5" />
             </div>
-            <CardTitle className="text-xl">Adwuma</CardTitle>
+            <CardTitle className="text-xl">Adwuma Wura</CardTitle>
             <CardDescription>
               You are running in demo mode with sample data. To connect Supabase, add
               <code className="mx-1 rounded bg-muted px-1">VITE_SUPABASE_URL</code> and
@@ -67,7 +67,7 @@ export function AuthPage() {
           <div className="mb-2 flex size-10 items-center justify-center rounded-md bg-primary text-primary-foreground">
             <Wrench className="size-5" />
           </div>
-          <CardTitle className="text-xl">Adwuma</CardTitle>
+          <CardTitle className="text-xl">Adwuma Wura</CardTitle>
           <CardDescription>Sign in to your job outreach workspace</CardDescription>
         </CardHeader>
         <CardContent>

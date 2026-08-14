@@ -275,7 +275,7 @@ export function JobDraftPage() {
         {companyStage === 'pending' && (
           <div className="flex items-center justify-between gap-3">
             <p className="text-sm text-muted-foreground">
-              No company record yet — Adwuma will create one and search for the official website so contact
+              No company record yet — Adwuma Wura will create one and search for the official website so contact
               discovery has a real target.
             </p>
             <Button onClick={resolveCompany}>
