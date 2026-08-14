@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Loader2, Save } from 'lucide-react'
+import { Loader2, Plus, RefreshCw, Save, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -13,7 +13,7 @@ import { useAppState } from '@/hooks/use-app-state'
 import { useAuth } from '@/hooks/use-auth'
 import * as db from '@/lib/db'
 import { isSupabaseConfigured } from '@/lib/env'
-import type { SourceConfig } from '@/lib/types'
+import type { RssFeedConfig, SourceConfig } from '@/lib/types'
 
 export function SettingsPage() {
   const { config, refresh } = useAppState()
@@ -22,6 +22,7 @@ export function SettingsPage() {
   const [sendMethod, setSendMethod] = useState<'mailto' | 'api'>('mailto')
   const [sources, setSources] = useState<SourceConfig[]>([])
   const [adzunaCountries, setAdzunaCountries] = useState('')
+  const [fetching, setFetching] = useState<Record<string, boolean>>({})
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(false)
 
@@ -64,6 +65,58 @@ export function SettingsPage() {
     } finally {
       setSaving(false)
     }
+  }
+
+  async function fetchNow(kind: 'adzuna' | 'rss') {
+    setFetching((f) => ({ ...f, [kind]: true }))
+    try {
+      const n = await db.triggerIngest(kind)
+      toast.success(n > 0 ? `Fetched ${n} new job${n === 1 ? '' : 's'}.` : 'Fetched — nothing new.')
+      await refresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not fetch now')
+    } finally {
+      setFetching((f) => ({ ...f, [kind]: false }))
+    }
+  }
+
+  const feedsOf = (i: number): RssFeedConfig[] =>
+    (sources[i].config.feeds as RssFeedConfig[] | undefined) ?? []
+
+  function addRssFeed(i: number) {
+    setSources((ss) =>
+      ss.map((x, idx) =>
+        idx === i
+          ? { ...x, config: { ...x.config, feeds: [...feedsOf(idx), { url: '' }] } }
+          : x,
+      ),
+    )
+  }
+
+  function updateRssFeed(i: number, fi: number, key: 'label' | 'url', value: string) {
+    setSources((ss) =>
+      ss.map((x, idx) =>
+        idx === i
+          ? {
+              ...x,
+              config: {
+                ...x.config,
+                feeds: feedsOf(idx).map((f, j) => (j === fi ? { ...f, [key]: value } : f)),
+              },
+            }
+          : x,
+      ),
+    )
+  }
+
+  function removeRssFeed(i: number, fi: number) {
+    setSources((ss) =>
+      ss.map((x, idx) =>
+        idx === i
+          ? { ...x, config: { ...x.config, feeds: feedsOf(idx).filter((_, j) => j !== fi) } }
+          : x,
+      ),
+    )
   }
 
   if (!loaded && !config) {
@@ -156,35 +209,84 @@ export function SettingsPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           {sources.map((s, i) => (
-            <div key={s.type} className="flex items-center justify-between gap-3 rounded-lg border p-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <p className="text-sm font-medium">{s.label}</p>
-                  <Badge variant="secondary">{s.type}</Badge>
-                </div>
-                {s.type === 'adzuna' && (
-                  <div className="mt-2 flex max-w-sm flex-col gap-1.5">
-                    <Label className="text-xs text-muted-foreground">Country codes (Adzuna ISO codes, comma separated)</Label>
-                    <Input
-                      value={adzunaCountries}
-                      onChange={(e) => setAdzunaCountries(e.target.value)}
-                      placeholder="ae, sa, qa, pl, ca, gb"
-                    />
+            <div key={s.type} className="rounded-lg border p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-medium">{s.label}</p>
+                    <Badge variant="secondary">{s.type}</Badge>
                   </div>
-                )}
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {s.type === 'adzuna' &&
-                    'Official Adzuna API. Your app_id/app_key live in the Edge Function environment.'}
-                  {s.type === 'rss' && 'Public RSS/XML feeds from company career pages.'}
-                  {s.type === 'company_careers' && 'Periodic checks of your Target Companies career pages.'}
-                </p>
+                  {s.type === 'adzuna' && (
+                    <div className="mt-2 flex max-w-sm flex-col gap-1.5">
+                      <Label className="text-xs text-muted-foreground">Country codes (Adzuna ISO codes, comma separated)</Label>
+                      <Input
+                        value={adzunaCountries}
+                        onChange={(e) => setAdzunaCountries(e.target.value)}
+                        placeholder="ae, sa, qa, pl, ca, gb"
+                      />
+                    </div>
+                  )}
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {s.type === 'adzuna' &&
+                      'Official Adzuna API. Your app_id/app_key live in the Edge Function environment.'}
+                    {s.type === 'rss' && 'Public RSS/XML feeds from job portals and company career pages.'}
+                    {s.type === 'company_careers' && 'Periodic checks of your Target Companies career pages.'}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {s.enabled && s.type !== 'company_careers' && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => fetchNow(s.type as 'adzuna' | 'rss')}
+                      disabled={Boolean(fetching[s.type])}
+                    >
+                      {fetching[s.type] ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        <RefreshCw className="size-4" />
+                      )}
+                      Fetch now
+                    </Button>
+                  )}
+                  <Switch
+                    checked={s.enabled}
+                    onCheckedChange={(v) =>
+                      setSources((ss) => ss.map((x, idx) => (idx === i ? { ...x, enabled: v } : x)))
+                    }
+                  />
+                </div>
               </div>
-              <Switch
-                checked={s.enabled}
-                onCheckedChange={(v) =>
-                  setSources((ss) => ss.map((x, idx) => (idx === i ? { ...x, enabled: v } : x)))
-                }
-              />
+              {s.type === 'rss' && (
+                <div className="mt-3 space-y-2 border-t pt-3">
+                  {feedsOf(i).map((f, fi) => (
+                    <div key={fi} className="flex items-end gap-2">
+                      <div className="w-40 space-y-1">
+                        <Label className="text-xs text-muted-foreground">Label</Label>
+                        <Input
+                          value={f.label ?? ''}
+                          onChange={(e) => updateRssFeed(i, fi, 'label', e.target.value)}
+                          placeholder="e.g. Dubizzle careers"
+                        />
+                      </div>
+                      <div className="flex-1 space-y-1">
+                        <Label className="text-xs text-muted-foreground">Feed URL</Label>
+                        <Input
+                          value={f.url}
+                          onChange={(e) => updateRssFeed(i, fi, 'url', e.target.value)}
+                          placeholder="https://example.com/careers/feed.xml"
+                        />
+                      </div>
+                      <Button type="button" variant="ghost" size="icon" onClick={() => removeRssFeed(i, fi)}>
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                  ))}
+                  <Button type="button" variant="outline" size="sm" onClick={() => addRssFeed(i)}>
+                    <Plus className="size-4" /> Add feed
+                  </Button>
+                </div>
+              )}
             </div>
           ))}
         </CardContent>

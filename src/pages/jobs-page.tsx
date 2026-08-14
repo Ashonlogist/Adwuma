@@ -9,6 +9,7 @@ import {
   Loader2,
   MapPin,
   Plus,
+  Search,
   Sparkles,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -24,7 +25,7 @@ import { useAppState } from '@/hooks/use-app-state'
 import * as db from '@/lib/db'
 import * as ai from '@/lib/ai'
 import { formatSalary, formatRelative } from '@/lib/format'
-import type { JobWithCompany } from '@/lib/types'
+import type { Job, JobWithCompany } from '@/lib/types'
 
 function scoreColor(score: number) {
   if (score >= 75) return 'bg-emerald-500/15 text-emerald-600 border-emerald-500/30'
@@ -43,6 +44,7 @@ export function JobsPage() {
   const [showAll, setShowAll] = useState(false)
   const [scoring, setScoring] = useState<Record<string, boolean>>({})
   const [addOpen, setAddOpen] = useState(false)
+  const [findOpen, setFindOpen] = useState(false)
 
   const load = useMemo(() => {
     return async (f: { search?: string; country?: string } = {}) => {
@@ -108,19 +110,29 @@ export function JobsPage() {
         title="Job Feed"
         description="Relevant openings, scored against your profile. Filter, expand, then match a contact and draft outreach."
         actions={
-          <Dialog open={addOpen} onOpenChange={setAddOpen}>
-            <DialogTrigger asChild>
-              <Button>
-                <Plus className="size-4" /> Add job
-              </Button>
-            </DialogTrigger>
-            <AddJobDialog
-              onAdded={(jobId) => {
-                setAddOpen(false)
-                navigate(`/jobs/${jobId}/draft`)
-              }}
-            />
-          </Dialog>
+          <div className="flex items-center gap-2">
+            <Dialog open={findOpen} onOpenChange={setFindOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline">
+                  <Search className="size-4" /> Find jobs
+                </Button>
+              </DialogTrigger>
+              <FindJobsDialog onAdded={() => void load()} />
+            </Dialog>
+            <Dialog open={addOpen} onOpenChange={setAddOpen}>
+              <DialogTrigger asChild>
+                <Button>
+                  <Plus className="size-4" /> Add job
+                </Button>
+              </DialogTrigger>
+              <AddJobDialog
+                onAdded={(jobId) => {
+                  setAddOpen(false)
+                  navigate(`/jobs/${jobId}/draft`)
+                }}
+              />
+            </Dialog>
+          </div>
         }
       />
 
@@ -320,8 +332,170 @@ function JobCard({
 }
 
 // ---------------------------------------------------------------------------
-// Add job dialog
+// Find & add job dialogs
 // ---------------------------------------------------------------------------
+
+function FindJobsDialog({ onAdded }: { onAdded: () => void }) {
+  const { profile, config } = useAppState()
+  const navigate = useNavigate()
+  const [q, setQ] = useState(() => {
+    if (!profile) return 'repair technician'
+    return [profile.primary_trade, ...profile.skills.slice(0, 3)].filter(Boolean).join(' ')
+  })
+  const [countries, setCountries] = useState(() => {
+    const adzuna = config?.sources.find((s) => s.type === 'adzuna')
+    const list = (adzuna?.config.countries as string[] | undefined) ?? []
+    return list.join(', ')
+  })
+  const [finding, setFinding] = useState(false)
+  const [results, setResults] = useState<Array<{ job: Job; score: number | null; rationale: string }>>([])
+  const [adding, setAdding] = useState<Record<string, boolean>>({})
+
+  async function run() {
+    const terms = q.trim()
+    if (!profile) {
+      toast.error('Set up your profile first so found jobs can be scored.')
+      return
+    }
+    if (!terms) {
+      toast.error('Enter what you want to search for.')
+      return
+    }
+    const countryList = countries
+      .split(',')
+      .map((c) => c.trim().toLowerCase())
+      .filter(Boolean)
+    if (countryList.length === 0) {
+      toast.error('Add at least one country code (e.g. ae, sa, qa, gb).')
+      return
+    }
+    setFinding(true)
+    setResults([])
+    try {
+      const candidates = await db.searchJobs(terms, countryList, 20)
+      if (candidates.length === 0) {
+        toast.info('No jobs found — try different terms or countries.')
+        return
+      }
+      const jobs = candidates.map(db.candidateToJob)
+      const scores = await ai.rankJobs(profile, jobs)
+      const byId = new Map(scores.map((s) => [s.job_id, s]))
+      const scored = jobs
+        .map((job) => {
+          const s = byId.get(job.id)
+          return { job, score: s?.score ?? null, rationale: s?.rationale ?? '' }
+        })
+        .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
+      setResults(scored)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Search failed')
+    } finally {
+      setFinding(false)
+    }
+  }
+
+  async function add(r: { job: Job; score: number | null; rationale: string }) {
+    setAdding((s) => ({ ...s, [r.job.id]: true }))
+    try {
+      const { job, created } = await db.insertJob({
+        title: r.job.title,
+        company_name: r.job.company_name,
+        location: r.job.location,
+        country: r.job.country,
+        description: r.job.description,
+        source: r.job.source,
+        source_url: r.job.source_url,
+        posted_date: r.job.posted_date,
+        raw_payload: r.job.raw_payload,
+      })
+      if (r.score != null) {
+        await db.updateJob(job.id, {
+          relevance_score: r.score,
+          relevance_rationale: r.rationale,
+          relevance_status: 'scored',
+        })
+      }
+      onAdded()
+      toast.success(created ? 'Job added to your feed.' : 'That job is already in your feed.')
+      navigate(`/jobs/${job.id}/draft`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not add job')
+      setAdding((s) => ({ ...s, [r.job.id]: false }))
+    }
+  }
+
+  return (
+    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogHeader>
+        <DialogTitle>Find jobs</DialogTitle>
+        <DialogDescription>
+          Searches Adzuna's official API across your target countries. Results are scored against your
+          profile — pick the ones worth your time.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
+        <div className="space-y-2">
+          <Label htmlFor="find-q">Search terms</Label>
+          <Input
+            id="find-q"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && run()}
+            placeholder="mobile phone repair technician"
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="find-countries">Country codes</Label>
+          <Input
+            id="find-countries"
+            value={countries}
+            onChange={(e) => setCountries(e.target.value)}
+            placeholder="ae, sa, qa, gb"
+            className="w-44"
+          />
+        </div>
+      </div>
+      <div className="flex items-center justify-between">
+        <p className="text-xs text-muted-foreground">
+          {results.length > 0 ? `${results.length} results, sorted by relevance` : 'Terms are pre-filled from your profile — edit freely.'}
+        </p>
+        <Button onClick={run} disabled={finding}>
+          {finding ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
+          {finding ? 'Searching…' : 'Search'}
+        </Button>
+      </div>
+
+      {results.length > 0 && (
+        <div className="space-y-2">
+          {results.map((r) => (
+            <div key={r.job.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border p-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-medium">{r.job.title}</p>
+                  {r.score != null && <Badge variant="outline" className={scoreColor(r.score)}>{r.score}/100</Badge>}
+                </div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
+                  <span className="flex items-center gap-1">
+                    <Building2 className="size-3.5" /> {r.job.company_name}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <MapPin className="size-3.5" /> {r.job.country ?? r.job.location ?? 'Unknown'}
+                  </span>
+                  <span>{formatSalary(r.job.salary_min, r.job.salary_max, r.job.salary_currency)}</span>
+                </div>
+                {r.rationale && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{r.rationale}</p>}
+              </div>
+              <Button size="sm" onClick={() => add(r)} disabled={Boolean(adding[r.job.id])}>
+                {adding[r.job.id] ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+                Add & draft
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </DialogContent>
+  )
+}
 
 function AddJobDialog({ onAdded }: { onAdded: (jobId: string) => void }) {
   const { profile } = useAppState()

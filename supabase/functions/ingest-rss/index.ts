@@ -4,6 +4,7 @@
 import { getSupabaseAdmin } from '../_shared/supabase.ts'
 import { scorePendingJobs } from '../_shared/ranking.ts'
 import { isScheduledRequest } from '../_shared/guard.ts'
+import { getUserFromRequest } from '../_shared/auth.ts'
 import { corsHeaders } from '../_shared/cors.ts'
 import { errMsg } from '../_shared/ai.ts'
 
@@ -43,12 +44,16 @@ function parseFeed(xml: string): { items: Array<{ title: string; link: string; d
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
-  if (!isScheduledRequest(req)) {
+  // Scheduled cron OR an authenticated user clicking "Fetch now" in settings.
+  const user = await getUserFromRequest(req)
+  if (!user && !isScheduledRequest(req)) {
     return new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401, headers: corsHeaders })
   }
   try {
     const sb = getSupabaseAdmin()
-    const { data: configs } = await sb.from('app_config').select('*')
+    let query = sb.from('app_config').select('*')
+    if (user) query = query.eq('owner_id', user.id)
+    const { data: configs } = await query
     if (!configs) return new Response(JSON.stringify({ ingested: 0 }), { headers: corsHeaders })
 
     let totalIngested = 0

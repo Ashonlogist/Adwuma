@@ -30,6 +30,7 @@ import type {
   Contact,
   ContactWithCompany,
   Job,
+  JobCandidate,
   JobWithCompany,
   TargetCompany,
   TargetCompanyWithCompany,
@@ -335,6 +336,88 @@ export async function getJob(id: string): Promise<JobWithCompany | null> {
     .maybeSingle()
   if (error) throw new Error(error.message)
   return (data as unknown as JobWithCompany) ?? null
+}
+
+// ---------------------------------------------------------------------------
+// On-demand discovery & ingestion
+// ---------------------------------------------------------------------------
+
+async function invokeFn(name: string, body?: unknown): Promise<unknown> {
+  const sb = getSupabase()
+  if (!sb) throw new Error('Supabase is not configured')
+  const { data, error } = await sb.functions.invoke(name, {
+    body: (body ?? {}) as Record<string, unknown>,
+  })
+  if (error) {
+    const ctx = error.context as { message?: string } | undefined
+    throw new Error(ctx?.message ?? error.message)
+  }
+  return data
+}
+
+/** "Find jobs" — search Adzuna live and return candidates for review. */
+export async function searchJobs(
+  q: string,
+  countries: string[],
+  limit = 20,
+): Promise<JobCandidate[]> {
+  if (isDemo()) {
+    const seeded = getDemo().jobs.filter((j) => j.source === 'adzuna')
+    const candidates: JobCandidate[] = seeded.map((j) => ({
+      title: j.title,
+      company_name: j.company_name,
+      location: j.location,
+      country: j.country,
+      description: j.description,
+      salary_min: j.salary_min,
+      salary_max: j.salary_max,
+      salary_currency: j.salary_currency,
+      source: j.source,
+      source_url: j.source_url,
+      posted_date: j.posted_date,
+      raw_payload: j.raw_payload,
+    }))
+    return candidates.slice(0, limit)
+  }
+  const res = (await invokeFn('search-jobs', { q, countries, limit })) as {
+    jobs?: JobCandidate[]
+  } | null
+  return res?.jobs ?? []
+}
+
+/** Trigger an ingestion source now ("Fetch now"). Runs for the signed-in user. */
+export async function triggerIngest(kind: 'adzuna' | 'rss'): Promise<number> {
+  if (isDemo()) return 0
+  const res = (await invokeFn(`ingest-${kind}`, {})) as { ingested?: number } | null
+  return res?.ingested ?? 0
+}
+
+/** Build a scoreable Job stub from a search candidate (temp id; insert later). */
+export function candidateToJob(c: JobCandidate, index: number): Job {
+  const now = new Date().toISOString()
+  return {
+    id: `cand-${index}`,
+    owner_id: '',
+    title: c.title,
+    company_name: c.company_name,
+    company_id: null,
+    location: c.location,
+    country: c.country,
+    description: c.description,
+    salary_min: c.salary_min,
+    salary_max: c.salary_max,
+    salary_currency: c.salary_currency,
+    source: c.source,
+    source_url: c.source_url,
+    posted_date: c.posted_date,
+    raw_payload: c.raw_payload,
+    relevance_score: null,
+    relevance_rationale: null,
+    relevance_status: 'pending',
+    status: 'active',
+    created_at: now,
+    updated_at: now,
+  }
 }
 
 export type NewJob = {

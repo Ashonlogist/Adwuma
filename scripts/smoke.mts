@@ -127,4 +127,25 @@ assert.ok(specDrafts[0].subject.toLowerCase().includes('open to work'), 'specula
 await db.updateTargetCompany(target.id, { last_checked_at: new Date().toISOString() })
 console.log('✓ target company + speculative outreach')
 
+// 10. On-demand search (Find jobs) — demo returns seeded Adzuna candidates
+const candidates = await db.searchJobs('phone repair technician', ['ae'], 20)
+assert.ok(candidates.length > 0, 'search returns candidates')
+const stub = db.candidateToJob(candidates[0], 0)
+assert.ok(stub.id === 'cand-0' && stub.title.length > 0, 'candidate convertible to job')
+const searchScores = await ai.rankJobs(profile, candidates.map((c, i) => db.candidateToJob(c, i)))
+assert.ok(searchScores.length === candidates.length, 'all candidates scored')
+console.log('✓ on-demand job search + scoring')
+
+// 11. RSS feed config edit path (sources carry feeds)
+const cfg = await db.getAppConfig()
+assert.ok(Array.isArray(cfg?.sources), 'app config has sources')
+const withFeed = await db.saveAppConfig({
+  sources: (cfg?.sources ?? []).map((s) =>
+    s.type === 'rss' ? { ...s, config: { feeds: [{ label: 'Test feed', url: 'https://example.com/feed.xml' }] } } : s,
+  ),
+})
+const rss = withFeed.sources.find((s) => s.type === 'rss')
+assert.equal((rss?.config.feeds as Array<{ url: string }> | undefined)?.[0]?.url, 'https://example.com/feed.xml')
+console.log('✓ rss feed config saved')
+
 console.log('\nAll smoke tests passed.')

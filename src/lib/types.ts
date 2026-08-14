@@ -141,6 +141,27 @@ export type SourceConfig = {
   config: Record<string, unknown>
 }
 
+export type RssFeedConfig = {
+  label?: string
+  url: string
+}
+
+/** A job found by on-demand search, before it's inserted into the feed. */
+export type JobCandidate = {
+  title: string
+  company_name: string
+  location: string | null
+  country: string | null
+  description: string | null
+  salary_min: number | null
+  salary_max: number | null
+  salary_currency: string | null
+  source: JobSource
+  source_url: string | null
+  posted_date: string | null
+  raw_payload: Record<string, unknown>
+}
+
 export type AppConfig = {
   id: string
   owner_id: string

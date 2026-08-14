@@ -43,6 +43,9 @@ verify_jwt = true
 [functions.draft-follow-up]
 verify_jwt = true
 
+[functions.search-jobs]
+verify_jwt = true
+
 # Scheduled ingestion: authenticated as the service role / cron secret,
 # guarded inside the function itself.
 [functions.ingest-adzuna]
