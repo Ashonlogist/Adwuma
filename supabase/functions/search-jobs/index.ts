@@ -8,6 +8,12 @@ import { getUserFromRequest } from '../_shared/auth.ts'
 
 const ADZUNA_API = 'https://api.adzuna.com/v1/api/jobs'
 
+// Adzuna's currently supported country codes (their API is per-country).
+const ALL_COUNTRIES = [
+  'at', 'au', 'be', 'br', 'ca', 'ch', 'de', 'es', 'fr', 'gb', 'hk',
+  'in', 'it', 'mx', 'nl', 'nz', 'pl', 'qa', 'ro', 'ru', 'sg', 'ua', 'us', 'za',
+]
+
 type Candidate = {
   title: string
   company_name: string
@@ -65,7 +71,7 @@ Deno.serve(async (req) => {
     )
   }
 
-  let body: { q?: string; countries?: string[]; limit?: number }
+  let body: { q?: string; countries?: string[]; all?: boolean; limit?: number }
   try {
     body = await req.json()
   } catch {
@@ -73,7 +79,12 @@ Deno.serve(async (req) => {
   }
 
   const q = (body.q ?? '').trim()
-  const countries = Array.isArray(body.countries) ? body.countries.filter((c) => /^[a-z]{2}$/i.test(c)).map((c) => c.toLowerCase()) : []
+  const wantAll = body.all === true
+  const countries = wantAll
+    ? ALL_COUNTRIES
+    : Array.isArray(body.countries)
+      ? body.countries.filter((c) => /^[a-z]{2}$/i.test(c)).map((c) => c.toLowerCase())
+      : []
   const limit = Math.min(Math.max(Number(body.limit) || 20, 1), 50)
   if (!q) {
     return new Response(JSON.stringify({ error: 'query is required' }), { status: 400, headers: corsHeaders })
@@ -82,25 +93,30 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: 'at least one country code is required' }), { status: 400, headers: corsHeaders })
   }
 
-  const jobs: Candidate[] = []
-  for (const country of countries) {
-    try {
-      const url = `${ADZUNA_API}/${country}/search/1?app_id=${encodeURIComponent(appId)}&app_key=${encodeURIComponent(appKey)}&what=${encodeURIComponent(q)}&results_per_page=20&content-type=application/json&sort_by=relevance`
-      const res = await fetch(url)
-      if (!res.ok) {
-        console.error(`Adzuna ${country} search HTTP ${res.status}`)
-        continue
+  const chunks = await Promise.all(
+    countries.map(async (country): Promise<Candidate[]> => {
+      try {
+        const url = `${ADZUNA_API}/${country}/search/1?app_id=${encodeURIComponent(appId)}&app_key=${encodeURIComponent(appKey)}&what=${encodeURIComponent(q)}&results_per_page=20&content-type=application/json&sort_by=relevance`
+        const res = await fetch(url)
+        if (!res.ok) {
+          console.error(`Adzuna ${country} search HTTP ${res.status}`)
+          return []
+        }
+        const data = (await res.json()) as { results?: unknown[] }
+        const out: Candidate[] = []
+        for (const raw of data.results ?? []) {
+          const cand = normalize(raw as Record<string, unknown>, country)
+          if (cand) out.push(cand)
+        }
+        return out
+      } catch (err) {
+        console.error(`Adzuna ${country} search failed`, errMsg(err))
+        return []
       }
-      const data = (await res.json()) as { results?: unknown[] }
-      for (const raw of data.results ?? []) {
-        const cand = normalize(raw as Record<string, unknown>, country)
-        if (cand) jobs.push(cand)
-      }
-    } catch (err) {
-      console.error(`Adzuna ${country} search failed`, errMsg(err))
-    }
-  }
+    }),
+  )
 
+  const jobs = chunks.flat()
   const seen = new Set<string>()
   const unique = jobs.filter((j) => {
     if (seen.has(j.source_url ?? '')) return false

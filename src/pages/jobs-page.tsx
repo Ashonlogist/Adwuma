@@ -347,6 +347,7 @@ function FindJobsDialog({ onAdded }: { onAdded: () => void }) {
     const list = (adzuna?.config.countries as string[] | undefined) ?? []
     return list.join(', ')
   })
+  const [allCountries, setAllCountries] = useState(true)
   const [finding, setFinding] = useState(false)
   const [results, setResults] = useState<Array<{ job: Job; score: number | null; rationale: string }>>([])
   const [adding, setAdding] = useState<Record<string, boolean>>({})
@@ -361,18 +362,20 @@ function FindJobsDialog({ onAdded }: { onAdded: () => void }) {
       toast.error('Enter what you want to search for.')
       return
     }
-    const countryList = countries
-      .split(',')
-      .map((c) => c.trim().toLowerCase())
-      .filter(Boolean)
-    if (countryList.length === 0) {
-      toast.error('Add at least one country code (e.g. ae, sa, qa, gb).')
+    const countryList = allCountries
+      ? []
+      : countries
+          .split(',')
+          .map((c) => c.trim().toLowerCase())
+          .filter(Boolean)
+    if (!allCountries && countryList.length === 0) {
+      toast.error('Add at least one country code, or switch on "All countries".')
       return
     }
     setFinding(true)
     setResults([])
     try {
-      const candidates = await db.searchJobs(terms, countryList, 20)
+      const candidates = await db.searchJobs(terms, countryList, 20, allCountries)
       if (candidates.length === 0) {
         toast.info('No jobs found — try different terms or countries.')
         return
@@ -429,35 +432,50 @@ function FindJobsDialog({ onAdded }: { onAdded: () => void }) {
       <DialogHeader>
         <DialogTitle>Find jobs</DialogTitle>
         <DialogDescription>
-          Searches Adzuna's official API across your target countries. Results are scored against your
-          profile — pick the ones worth your time.
+          Searches Adzuna's official API — one country or all of them. Results are scored against your
+          profile; pick the ones worth your time.
         </DialogDescription>
       </DialogHeader>
-      <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
-        <div className="space-y-2">
-          <Label htmlFor="find-q">Search terms</Label>
-          <Input
-            id="find-q"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && run()}
-            placeholder="mobile phone repair technician"
-          />
+      <div className="space-y-3">
+        <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
+          <div className="space-y-2">
+            <Label htmlFor="find-q">Search terms</Label>
+            <Input
+              id="find-q"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && run()}
+              placeholder="mobile phone repair technician"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="find-countries">Country codes</Label>
+            <Input
+              id="find-countries"
+              value={countries}
+              onChange={(e) => setCountries(e.target.value)}
+              placeholder="ae, sa, qa, gb"
+              className="w-44"
+              disabled={allCountries}
+            />
+          </div>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="find-countries">Country codes</Label>
-          <Input
-            id="find-countries"
-            value={countries}
-            onChange={(e) => setCountries(e.target.value)}
-            placeholder="ae, sa, qa, gb"
-            className="w-44"
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={allCountries}
+            onChange={(e) => setAllCountries(e.target.checked)}
           />
-        </div>
+          All countries (everywhere Adzuna operates)
+        </label>
       </div>
       <div className="flex items-center justify-between">
         <p className="text-xs text-muted-foreground">
-          {results.length > 0 ? `${results.length} results, sorted by relevance` : 'Terms are pre-filled from your profile — edit freely.'}
+          {results.length > 0
+            ? `${results.length} results, sorted by relevance`
+            : allCountries
+              ? 'Searching all Adzuna countries takes a few seconds.'
+              : 'Terms are pre-filled from your profile — edit freely.'}
         </p>
         <Button onClick={run} disabled={finding}>
           {finding ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}

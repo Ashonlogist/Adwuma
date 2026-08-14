@@ -349,8 +349,10 @@ async function invokeFn(name: string, body?: unknown): Promise<unknown> {
     body: (body ?? {}) as Record<string, unknown>,
   })
   if (error) {
-    const ctx = error.context as { message?: string } | undefined
-    throw new Error(ctx?.message ?? error.message)
+    const ctx = error.context as { message?: string; error?: string } | string | undefined
+    const msg =
+      (typeof ctx === 'string' ? ctx : ctx?.message ?? ctx?.error) ?? error.message
+    throw new Error(msg)
   }
   return data
 }
@@ -360,6 +362,7 @@ export async function searchJobs(
   q: string,
   countries: string[],
   limit = 20,
+  all = false,
 ): Promise<JobCandidate[]> {
   if (isDemo()) {
     const seeded = getDemo().jobs.filter((j) => j.source === 'adzuna')
@@ -379,7 +382,7 @@ export async function searchJobs(
     }))
     return candidates.slice(0, limit)
   }
-  const res = (await invokeFn('search-jobs', { q, countries, limit })) as {
+  const res = (await invokeFn('search-jobs', { q, countries, limit, all })) as {
     jobs?: JobCandidate[]
   } | null
   return res?.jobs ?? []
