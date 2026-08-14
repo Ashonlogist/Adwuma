@@ -13,22 +13,24 @@ export async function rankJobResults(
     'Score each job 0-100 for how good a fit it is for the given candidate profile.',
     'Consider: direct skill match, brands the candidate works on, target countries, visa/logistics, and how much the role uses the candidate\'s craft.',
     'Return ONLY valid JSON: an array of objects {"job_id": string, "score": number, "rationale": string}.',
+    'Keep every rationale to ONE short sentence (max 120 characters).',
     'No preamble, no markdown fences, nothing else.',
   ].join('\n')
 
+  const limited = jobs.slice(0, 30)
   const prompt = [
     'CANDIDATE PROFILE:',
     JSON.stringify(profile, null, 2),
     '',
     'JOBS TO SCORE:',
     JSON.stringify(
-      jobs.map((j) => ({
+      limited.map((j) => ({
         job_id: j.id,
         title: j.title,
         company: j.company_name,
         location: j.location,
         country: j.country,
-        description: (j.description ?? '').slice(0, 1500),
+        description: (j.description ?? '').slice(0, 800),
         salary_min: j.salary_min,
       })),
       null,
@@ -36,7 +38,7 @@ export async function rankJobResults(
     ),
   ].join('\n')
 
-  const raw = await callClaude({ system, prompt, json: true, maxTokens: 4096 })
+  const raw = await callClaude({ system, prompt, json: true, maxTokens: 8192 })
   const results = parseJson<Array<{ job_id: string; score: number; rationale: string }>>(raw)
   return results
     .filter((r) => r && typeof r.score === 'number')

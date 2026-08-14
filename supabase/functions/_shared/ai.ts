@@ -78,7 +78,10 @@ async function callGemini(opts: {
       body: JSON.stringify({
         system_instruction: { parts: [{ text: opts.system }] },
         contents: [{ role: 'user', parts: [{ text: opts.prompt }] }],
-        generationConfig: { maxOutputTokens: opts.maxTokens ?? 2048 },
+        generationConfig: {
+          maxOutputTokens: opts.maxTokens ?? 2048,
+          ...(opts.json ? { responseMimeType: 'application/json' } : {}),
+        },
       }),
     },
   )
@@ -115,12 +118,24 @@ export function stripJson(text: string): string {
 
 export function parseJson<T>(text: string): T {
   const cleaned = stripJson(text)
-  try {
-    return JSON.parse(cleaned) as T
-  } catch {
-    // Last resort: try to repair trailing commas / unbalanced braces minimally.
-    throw new Error('Model did not return parseable JSON')
+  // The model can truncate a long JSON array at the output-token limit. Try
+  // progressively harder repairs so one clipped array never breaks a run.
+  const attempts: string[] = [cleaned, `${cleaned}]`]
+  const lastBrace = cleaned.lastIndexOf('}')
+  if (lastBrace > 1) {
+    attempts.push(cleaned.slice(0, lastBrace + 1))
+    attempts.push(`${cleaned.slice(0, lastBrace + 1)}]`)
   }
+  const lastBracket = cleaned.lastIndexOf(']')
+  if (lastBracket > 1) attempts.push(cleaned.slice(0, lastBracket + 1))
+  for (const candidate of attempts) {
+    try {
+      return JSON.parse(candidate) as T
+    } catch {
+      // try the next candidate
+    }
+  }
+  throw new Error('Model did not return parseable JSON')
 }
 
 // ---------------------------------------------------------------------------
