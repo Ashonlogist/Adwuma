@@ -216,7 +216,7 @@ export function AppShell() {
       </div>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden">
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-4">
           {NAV_ITEMS.filter((n) => !['Target Companies', 'Settings', 'My Profile'].includes(n.label)).map(
             ({ to, label, icon: Icon }) => (
               <NavLink
@@ -234,18 +234,6 @@ export function AppShell() {
               </NavLink>
             ),
           )}
-          <NavLink
-            to="/settings"
-            className={({ isActive }) =>
-              cn(
-                'flex flex-col items-center gap-0.5 py-2 text-[10px]',
-                isActive ? 'text-primary' : 'text-muted-foreground',
-              )
-            }
-          >
-            <Settings className="size-5" />
-            More
-          </NavLink>
         </div>
       </nav>
     </div>
