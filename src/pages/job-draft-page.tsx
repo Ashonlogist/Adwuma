@@ -132,11 +132,28 @@ export function JobDraftPage() {
             company_id: company.id,
             email: c.email ?? null,
             whatsapp_number: c.whatsapp_number ?? null,
+            linkedin_url: c.linkedin_url ?? null,
+            facebook_url: c.facebook_url ?? null,
+            instagram_url: c.instagram_url ?? null,
             name: c.name ?? null,
             role_title: c.role_title ?? null,
             confidence: c.confidence,
             source_url: c.source_url ?? null,
             notes: c.notes ?? null,
+          }),
+        )
+      }
+      if (saved.length === 0) {
+        saved.push(
+          await db.upsertContact({
+            company_id: company.id,
+            email: null,
+            whatsapp_number: null,
+            name: company.name,
+            role_title: 'General contact',
+            confidence: 'found',
+            source_url: null,
+            notes: 'No email or number was found on the website — type a recipient in the Review & Send queue.',
           }),
         )
       }
@@ -356,8 +373,8 @@ export function JobDraftPage() {
         )}
         {discoveryStage === 'done' && contacts.length === 0 && (
           <p className="text-sm text-muted-foreground">
-            No contacts found. You can still draft for the company's general inbox if you add one in Settings →
-            no wait, try adding a contact below.
+            Nothing usable was found on the site. Try adding a company email manually in the queue after
+            drafting.
           </p>
         )}
       </StepCard>
@@ -370,39 +387,34 @@ export function JobDraftPage() {
               <ChannelToggle
                 active={channels.includes('email')}
                 onClick={() => toggleChannel('email')}
-                disabled={!selectedContact?.email}
                 icon={<Mail className="size-4" />}
                 label="Email"
-                hint={selectedContact?.email ?? 'no email found'}
+                hint={selectedContact?.email ?? 'no email found — you can type one in the queue'}
               />
               <ChannelToggle
                 active={channels.includes('whatsapp')}
                 onClick={() => toggleChannel('whatsapp')}
-                disabled={!selectedContact?.whatsapp_number}
                 icon={<MessageCircle className="size-4" />}
                 label="WhatsApp"
-                hint={selectedContact?.whatsapp_number ?? 'no WhatsApp found'}
+                hint={selectedContact?.whatsapp_number ?? 'no number found — you can type one in the queue'}
               />
               <ChannelToggle
                 active={channels.includes('sms')}
                 onClick={() => toggleChannel('sms')}
-                disabled={!selectedContact?.whatsapp_number}
                 icon={<MessageSquare className="size-4" />}
                 label="SMS"
-                hint={selectedContact?.whatsapp_number ?? 'no phone number found'}
+                hint={selectedContact?.whatsapp_number ?? 'no phone number found — type one in the queue'}
               />
               <ChannelToggle
                 active={channels.includes('phone')}
                 onClick={() => toggleChannel('phone')}
-                disabled={!selectedContact?.whatsapp_number}
                 icon={<Phone className="size-4" />}
                 label="Phone call"
-                hint={selectedContact?.whatsapp_number ?? 'no phone number found'}
+                hint={selectedContact?.whatsapp_number ?? 'no phone number found — type one in the queue'}
               />
               <ChannelToggle
                 active={channels.includes('linkedin')}
                 onClick={() => toggleChannel('linkedin')}
-                disabled={!selectedContact?.linkedin_url}
                 icon={<LinkedinIcon className="size-4" />}
                 label="LinkedIn"
                 hint={selectedContact?.linkedin_url ?? 'no LinkedIn found'}
@@ -410,7 +422,6 @@ export function JobDraftPage() {
               <ChannelToggle
                 active={channels.includes('facebook')}
                 onClick={() => toggleChannel('facebook')}
-                disabled={!selectedContact?.facebook_url}
                 icon={<FacebookIcon className="size-4" />}
                 label="Facebook"
                 hint={selectedContact?.facebook_url ?? 'no Facebook found'}
@@ -418,7 +429,6 @@ export function JobDraftPage() {
               <ChannelToggle
                 active={channels.includes('instagram')}
                 onClick={() => toggleChannel('instagram')}
-                disabled={!selectedContact?.instagram_url}
                 icon={<InstagramIcon className="size-4" />}
                 label="Instagram"
                 hint={selectedContact?.instagram_url ?? 'no Instagram found'}

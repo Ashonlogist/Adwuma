@@ -324,6 +324,20 @@ function OutreachDialog({
               }),
             )
           }
+          if (saved.length === 0) {
+            saved.push(
+              await db.upsertContact({
+                company_id: target.company_id,
+                email: null,
+                whatsapp_number: null,
+                name: target.company!.name,
+                role_title: 'General contact',
+                confidence: 'found',
+                source_url: null,
+                notes: 'No email or number was found on the website — type a recipient in the Review & Send queue.',
+              }),
+            )
+          }
           setContacts(saved.map((c) => ({ ...c, company: target.company })))
           setContactId(saved[0]?.id ?? null)
         }
@@ -422,41 +436,27 @@ function OutreachDialog({
               ))}
             </div>
             <div className="flex flex-wrap gap-2">
-              {contact?.email && (
-                <Button variant={channels.includes('email') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('email')}>
-                  <Mail className="size-4" /> Email
-                </Button>
-              )}
-              {contact?.whatsapp_number && (
-                <Button variant={channels.includes('whatsapp') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('whatsapp')}>
-                  <MessageCircle className="size-4" /> WhatsApp
-                </Button>
-              )}
-              {contact?.whatsapp_number && (
-                <Button variant={channels.includes('sms') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('sms')}>
-                  <MessageSquare className="size-4" /> SMS
-                </Button>
-              )}
-              {contact?.whatsapp_number && (
-                <Button variant={channels.includes('phone') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('phone')}>
-                  <Phone className="size-4" /> Phone call
-                </Button>
-              )}
-              {contact?.linkedin_url && (
-                <Button variant={channels.includes('linkedin') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('linkedin')}>
-                  <LinkedinIcon className="size-4" /> LinkedIn
-                </Button>
-              )}
-              {contact?.facebook_url && (
-                <Button variant={channels.includes('facebook') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('facebook')}>
-                  <FacebookIcon className="size-4" /> Facebook
-                </Button>
-              )}
-              {contact?.instagram_url && (
-                <Button variant={channels.includes('instagram') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('instagram')}>
-                  <InstagramIcon className="size-4" /> Instagram
-                </Button>
-              )}
+              <Button variant={channels.includes('email') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('email')} title={contact?.email ?? 'no email found — type one in the queue'}>
+                <Mail className="size-4" /> Email
+              </Button>
+              <Button variant={channels.includes('whatsapp') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('whatsapp')} title={contact?.whatsapp_number ?? 'no number found — type one in the queue'}>
+                <MessageCircle className="size-4" /> WhatsApp
+              </Button>
+              <Button variant={channels.includes('sms') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('sms')} title={contact?.whatsapp_number ?? 'no number found — type one in the queue'}>
+                <MessageSquare className="size-4" /> SMS
+              </Button>
+              <Button variant={channels.includes('phone') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('phone')} title={contact?.whatsapp_number ?? 'no number found — type one in the queue'}>
+                <Phone className="size-4" /> Phone call
+              </Button>
+              <Button variant={channels.includes('linkedin') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('linkedin')} title={contact?.linkedin_url ?? 'no LinkedIn found'}>
+                <LinkedinIcon className="size-4" /> LinkedIn
+              </Button>
+              <Button variant={channels.includes('facebook') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('facebook')} title={contact?.facebook_url ?? 'no Facebook found'}>
+                <FacebookIcon className="size-4" /> Facebook
+              </Button>
+              <Button variant={channels.includes('instagram') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('instagram')} title={contact?.instagram_url ?? 'no Instagram found'}>
+                <InstagramIcon className="size-4" /> Instagram
+              </Button>
             </div>
             <DialogFooter>
               <Button onClick={generate} disabled={!contact || channels.length === 0 || busy}>

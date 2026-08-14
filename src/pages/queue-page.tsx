@@ -102,7 +102,8 @@ export function QueuePage() {
 
   async function onApprove(app: ApplicationWithRelations) {
     const link = sendLink(app)
-    if (link === '#') {
+    const manualChannel = app.channel === 'linkedin' || app.channel === 'facebook' || app.channel === 'instagram'
+    if (manualChannel) {
       // Manual platform send (LinkedIn/Facebook/Instagram) — copy, mark sent, done by the human.
       try {
         await navigator.clipboard.writeText(app.draft_body)
@@ -113,6 +114,10 @@ export function QueuePage() {
       toast.success(
         `Message copied to your clipboard — paste it into ${CHANNEL_LABELS[app.channel] ?? 'the platform'} and send.`,
       )
+      return
+    }
+    if (link === '#') {
+      toast.error('No recipient for this channel yet — tap Edit, type the email/number, save, then Approve & send.')
       return
     }
     await markSent(app)
@@ -213,6 +218,16 @@ export function QueuePage() {
   )
 }
 
+const DEST_FIELD: Record<Channel, 'email' | 'whatsapp_number' | 'linkedin_url' | 'facebook_url' | 'instagram_url' | null> = {
+  email: 'email',
+  whatsapp: 'whatsapp_number',
+  sms: 'whatsapp_number',
+  phone: 'whatsapp_number',
+  linkedin: 'linkedin_url',
+  facebook: 'facebook_url',
+  instagram: 'instagram_url',
+}
+
 function QueueCard({
   app,
   onApprove,
@@ -227,8 +242,13 @@ function QueueCard({
   const [editing, setEditing] = useState(false)
   const [subject, setSubject] = useState(app.draft_subject ?? '')
   const [body, setBody] = useState(app.draft_body)
-  const [saving, setSaving] = useState(false)
   const contact = app.contact
+  const destField = DEST_FIELD[app.channel]
+  const [recipient, setRecipient] = useState<string>(() => {
+    const v = destField && contact ? (contact[destField] as string | null | undefined) ?? '' : ''
+    return v
+  })
+  const [saving, setSaving] = useState(false)
   const channelDest =
     app.channel === 'email'
       ? contact?.email ?? 'no email'
@@ -245,11 +265,17 @@ function QueueCard({
   async function saveEdit() {
     setSaving(true)
     try {
+      const newRecipient = recipient.trim()
+      let updatedContact = contact
+      if (contact && destField && newRecipient && newRecipient !== contact[destField]) {
+        await db.updateContact(contact.id, { [destField]: newRecipient })
+        updatedContact = { ...contact, [destField]: newRecipient }
+      }
       await db.updateApplication(app.id, {
         draft_subject: app.channel === 'email' ? subject : null,
         draft_body: body,
       })
-      onSaved({ ...app, draft_subject: subject, draft_body: body })
+      onSaved({ ...app, draft_subject: subject, draft_body: body, contact: updatedContact })
       setEditing(false)
       toast.success('Draft updated.')
     } catch (err) {
@@ -308,6 +334,20 @@ function QueueCard({
 
         {editing ? (
           <div className="mt-4 space-y-3 border-t pt-4">
+            <div className="space-y-1.5">
+              <Label>Recipient</Label>
+              <Input
+                value={recipient}
+                onChange={(e) => setRecipient(e.target.value)}
+                placeholder={destField ? `Type the ${CHANNEL_LABELS[app.channel] ?? 'channel'} address…` : 'No destination field for this channel'}
+                disabled={!destField}
+              />
+              {!recipient && (
+                <p className="text-xs text-amber-600">
+                  No address was found for this channel — type the recipient so Approve &amp; send works.
+                </p>
+              )}
+            </div>
             {app.channel === 'email' && (
               <div className="space-y-1.5">
                 <Label>Subject</Label>

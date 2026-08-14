@@ -567,11 +567,15 @@ export async function upsertContact(input: ContactInput): Promise<Contact> {
       (c) =>
         c.owner_id === owner &&
         c.company_id === input.company_id &&
-        ((c.email && c.email === input.email) || (c.whatsapp_number && c.whatsapp_number === input.whatsapp_number)),
+        ((c.email && c.email === input.email) ||
+          (c.whatsapp_number && c.whatsapp_number === input.whatsapp_number) ||
+          (c.linkedin_url && c.linkedin_url === input.linkedin_url) ||
+          (c.facebook_url && c.facebook_url === input.facebook_url) ||
+          (c.instagram_url && c.instagram_url === input.instagram_url)),
     )
     const now = new Date().toISOString()
     if (existing) {
-      Object.assign(existing, input, { updated_at: now })
+      Object.assign(existing, mergeContactInput(existing, input), { updated_at: now })
       persistDemo(data)
       return existing
     }
@@ -581,6 +585,29 @@ export async function upsertContact(input: ContactInput): Promise<Contact> {
     return contact
   }
   const sb = getSupabase()!
+  const { data: rows } = await sb
+    .from('contacts')
+    .select('*')
+    .eq('owner_id', owner)
+    .eq('company_id', input.company_id ?? '')
+  const match = (rows as Contact[] | null)?.find(
+    (c) =>
+      (c.email && input.email && c.email === input.email) ||
+      (c.whatsapp_number && input.whatsapp_number && c.whatsapp_number === input.whatsapp_number) ||
+      (c.linkedin_url && input.linkedin_url && c.linkedin_url === input.linkedin_url) ||
+      (c.facebook_url && input.facebook_url && c.facebook_url === input.facebook_url) ||
+      (c.instagram_url && input.instagram_url && c.instagram_url === input.instagram_url),
+  )
+  if (match) {
+    const { data, error } = await sb
+      .from('contacts')
+      .update({ ...mergeContactInput(match, input), updated_at: new Date().toISOString() })
+      .eq('id', match.id)
+      .select('*')
+      .single()
+    if (error) throw new Error(error.message)
+    return data as Contact
+  }
   const { data, error } = await sb
     .from('contacts')
     .insert({ owner_id: owner, ...input })
@@ -588,6 +615,42 @@ export async function upsertContact(input: ContactInput): Promise<Contact> {
     .single()
   if (error) throw new Error(error.message)
   return data as Contact
+}
+
+export async function updateContact(id: string, patch: Partial<ContactInput>): Promise<void> {
+  if (isDemo()) {
+    const data = getDemo()
+    const c = data.contacts.find((x) => x.id === id)
+    if (c) Object.assign(c, mergeContactInput(c, patch), { updated_at: new Date().toISOString() })
+    persistDemo(data)
+    return
+  }
+  const sb = getSupabase()!
+  const { error } = await sb
+    .from('contacts')
+    .update({ ...mergeContactInput({} as Contact, patch), updated_at: new Date().toISOString() })
+    .eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+// Merge a partial contact update over an existing row, keeping current values
+// wherever the new input leaves a field null. Prevents discovery or edits from
+// wiping a channel that was already found.
+function mergeContactInput<T extends { email?: string | null; whatsapp_number?: string | null; linkedin_url?: string | null; facebook_url?: string | null; instagram_url?: string | null }>(
+  existing: T,
+  input: Partial<ContactInput>,
+): Partial<Contact> {
+  const patch: Partial<Contact> = {}
+  for (const key of ['email', 'whatsapp_number', 'linkedin_url', 'facebook_url', 'instagram_url'] as const) {
+    const v = input[key]
+    if (v !== undefined && v !== null) patch[key] = v
+    else if (existing[key]) patch[key] = existing[key] as string
+  }
+  for (const key of ['name', 'role_title', 'source_url', 'notes'] as const) {
+    if (input[key] !== undefined) patch[key] = input[key] as string
+  }
+  if (input.confidence) patch.confidence = input.confidence
+  return patch
 }
 
 export async function deleteContact(id: string): Promise<void> {
