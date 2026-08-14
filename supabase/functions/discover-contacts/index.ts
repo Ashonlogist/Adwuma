@@ -96,14 +96,23 @@ function looksSuspicious(email: string): boolean {
 
 function extractRawContacts(html: string, pageUrl: string): RawContact[] {
   const out: RawContact[] = []
-  const domain = domainOf(pageUrl) ?? ''
+  const hostname = domainOf(pageUrl) ?? ''
+  // Compare against the registrable domain (alfuttaim.com), not the full
+  // hostname (www.alfuttaim.com) — otherwise plain-text footer emails like
+  // info@alfuttaim.com are silently dropped on www- or en-prefixed hosts.
+  const registrable = hostname ? hostname.split('.').slice(-2).join('.') : ''
 
   const mails = new Set<string>()
   for (const m of html.matchAll(MAILTO_RE)) mails.add(m[1].toLowerCase())
   for (const m of html.matchAll(EMAIL_RE)) {
     const e = m[0].toLowerCase()
     if (!looksSuspicious(e)) {
-      if (!domain || e.endsWith(domain)) mails.add(e)
+      const emailDomain = e.split('@')[1] ?? ''
+      const sameDomain =
+        emailDomain === hostname ||
+        emailDomain === registrable ||
+        emailDomain.endsWith(`.${registrable}`)
+      if (!hostname || sameDomain) mails.add(e)
     }
   }
 
