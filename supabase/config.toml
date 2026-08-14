@@ -1,0 +1,58 @@
+# Adwuma Supabase configuration.
+# Project-level settings for local dev and deployment.
+
+project_id = "adwuma"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 15
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173", "https://localhost:5173"]
+
+[edge_runtime]
+enabled = true
+policy = "one_worker_per_loop"
+inspector_port = 8083
+
+# User-triggered functions: keep JWT verification (browser sends the user's token).
+[functions.rank-jobs]
+verify_jwt = true
+
+[functions.suggest-bio]
+verify_jwt = true
+
+[functions.resolve-company]
+verify_jwt = true
+
+[functions.discover-contacts]
+verify_jwt = true
+
+[functions.draft-messages]
+verify_jwt = true
+
+[functions.draft-follow-up]
+verify_jwt = true
+
+# Scheduled ingestion: authenticated as the service role / cron secret,
+# guarded inside the function itself.
+[functions.ingest-adzuna]
+verify_jwt = false
+schedule = "30 3 * * *"
+
+[functions.ingest-rss]
+verify_jwt = false
+schedule = "30 3 * * *"
+
+[functions.ingest-companies]
+verify_jwt = false
+schedule = "15 3 * * *"

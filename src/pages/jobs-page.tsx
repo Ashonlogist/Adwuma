@@ -1,0 +1,455 @@
+import { useMemo, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
+import {
+  ArrowRight,
+  Archive,
+  Briefcase,
+  Building2,
+  Loader2,
+  MapPin,
+  Plus,
+  Sparkles,
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Slider } from '@/components/ui/slider'
+import { PageHeader } from '@/components/page-header'
+import { useAppState } from '@/hooks/use-app-state'
+import * as db from '@/lib/db'
+import * as ai from '@/lib/ai'
+import { formatSalary, formatRelative } from '@/lib/format'
+import type { JobWithCompany } from '@/lib/types'
+
+function scoreColor(score: number) {
+  if (score >= 75) return 'bg-emerald-500/15 text-emerald-600 border-emerald-500/30'
+  if (score >= 50) return 'bg-amber-500/15 text-amber-600 border-amber-500/30'
+  return 'bg-rose-500/15 text-rose-600 border-rose-500/30'
+}
+
+export function JobsPage() {
+  const { config, profile } = useAppState()
+  const navigate = useNavigate()
+  const [jobs, setJobs] = useState<JobWithCompany[]>([])
+  const [loading, setLoading] = useState(true)
+  const [search, setSearch] = useState('')
+  const [country, setCountry] = useState('')
+  const [threshold, setThreshold] = useState<number>(config?.relevance_threshold ?? 50)
+  const [showAll, setShowAll] = useState(false)
+  const [scoring, setScoring] = useState<Record<string, boolean>>({})
+  const [addOpen, setAddOpen] = useState(false)
+
+  const load = useMemo(() => {
+    return async (f: { search?: string; country?: string } = {}) => {
+      setLoading(true)
+      try {
+        const rows = await db.listJobs({ status: 'active', search: f.search || null, country: f.country || null })
+        setJobs(rows)
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to load jobs')
+      } finally {
+        setLoading(false)
+      }
+    }
+  }, [])
+
+  useState(() => {
+    void load()
+  })
+
+  const filtered = useMemo(() => {
+    if (showAll) return jobs
+    return jobs.filter((j) => (j.relevance_score ?? 0) >= threshold)
+  }, [jobs, threshold, showAll])
+
+  const countries = useMemo(
+    () => Array.from(new Set(jobs.map((j) => j.country).filter(Boolean))) as string[],
+    [jobs],
+  )
+
+  const unscored = jobs.filter((j) => j.relevance_status === 'pending').length
+
+  async function scoreNow(job: JobWithCompany) {
+    if (!profile) return
+    setScoring((s) => ({ ...s, [job.id]: true }))
+    try {
+      const result = await ai.scoreSingleJob(profile, job)
+      await db.updateJob(job.id, {
+        relevance_score: result.score,
+        relevance_rationale: result.rationale,
+        relevance_status: 'scored',
+      })
+      await load()
+      toast.success(`Scored ${result.score}/100`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Scoring failed')
+    } finally {
+      setScoring((s) => ({ ...s, [job.id]: false }))
+    }
+  }
+
+  async function archive(job: JobWithCompany) {
+    await db.archiveJob(job.id)
+    await load()
+  }
+
+  function applyFilter() {
+    void load({ search, country })
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Job Feed"
+        description="Relevant openings, scored against your profile. Filter, expand, then match a contact and draft outreach."
+        actions={
+          <Dialog open={addOpen} onOpenChange={setAddOpen}>
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="size-4" /> Add job
+              </Button>
+            </DialogTrigger>
+            <AddJobDialog
+              onAdded={(jobId) => {
+                setAddOpen(false)
+                navigate(`/jobs/${jobId}/draft`)
+              }}
+            />
+          </Dialog>
+        }
+      />
+
+      <Card>
+        <CardContent className="space-y-4 pt-6">
+          <div className="grid gap-4 sm:grid-cols-[1fr_auto_auto]">
+            <div className="relative">
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && applyFilter()}
+                placeholder="Search title, company, description…"
+              />
+            </div>
+            <select
+              value={country}
+              onChange={(e) => {
+                setCountry(e.target.value)
+                void load({ search, country: e.target.value })
+              }}
+              className="h-9 rounded-md border bg-background px-3 text-sm"
+            >
+              <option value="">All countries</option>
+              {countries.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            <Button variant="outline" onClick={applyFilter}>
+              Filter
+            </Button>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 pt-1">
+            <div className="flex w-64 flex-col gap-1.5">
+              <Label className="text-xs text-muted-foreground">
+                Minimum relevance: <span className="font-semibold text-foreground">{threshold}</span>
+              </Label>
+              <Slider value={[threshold]} onValueChange={([v]) => setThreshold(v ?? 50)} min={0} max={100} step={5} />
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+              Show all (ignore threshold)
+            </label>
+            {unscored > 0 && (
+              <Badge variant="outline" className="text-muted-foreground">
+                {unscored} unscored
+              </Badge>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {loading ? (
+        <div className="flex justify-center py-16 text-muted-foreground">
+          <Loader2 className="size-6 animate-spin" />
+        </div>
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          onAdd={() => setAddOpen(true)}
+          hasJobs={jobs.length > 0}
+          threshold={threshold}
+          showAll={showAll}
+        />
+      ) : (
+        <div className="space-y-3">
+          {filtered.map((job) => (
+            <JobCard
+              key={job.id}
+              job={job}
+              scoring={Boolean(scoring[job.id])}
+              onScore={() => scoreNow(job)}
+              onArchive={() => archive(job)}
+              onDraft={() => navigate(`/jobs/${job.id}/draft`)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function EmptyState({
+  onAdd,
+  hasJobs,
+  threshold,
+  showAll,
+}: {
+  onAdd: () => void
+  hasJobs: boolean
+  threshold: number
+  showAll: boolean
+}) {
+  return (
+    <Card>
+      <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
+        <Briefcase className="size-10 text-muted-foreground" />
+        <div>
+          <p className="font-medium">
+            {showAll || !hasJobs ? 'No jobs yet' : `No jobs scored above ${threshold}`}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {showAll || !hasJobs
+              ? 'Paste in a job you found, or let ingestion pull from your sources.'
+              : 'Lower the threshold or show all jobs to browse everything.'}
+          </p>
+        </div>
+        <Button onClick={onAdd}>
+          <Plus className="size-4" /> Add a job
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+function JobCard({
+  job,
+  scoring,
+  onScore,
+  onArchive,
+  onDraft,
+}: {
+  job: JobWithCompany
+  scoring: boolean
+  onScore: () => void
+  onArchive: () => void
+  onDraft: () => void
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const score = job.relevance_score
+  return (
+    <Card>
+      <CardContent className="pt-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-semibold">{job.title}</h3>
+              {score != null ? (
+                <Badge variant="outline" className={scoreColor(score)}>
+                  {score}/100
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="text-muted-foreground">
+                  unscored
+                </Badge>
+              )}
+              <Badge variant="secondary">{job.source}</Badge>
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              <span className="flex items-center gap-1">
+                <Building2 className="size-3.5" /> {job.company_name}
+              </span>
+              {job.location && (
+                <span className="flex items-center gap-1">
+                  <MapPin className="size-3.5" /> {job.location}
+                  {job.country ? `, ${job.country}` : ''}
+                </span>
+              )}
+              <span>{formatSalary(job.salary_min, job.salary_max, job.salary_currency)}</span>
+              <span>{job.posted_date ? `Posted ${formatRelative(job.posted_date)}` : ''}</span>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            {score == null && (
+              <Button variant="outline" size="sm" onClick={onScore} disabled={scoring}>
+                {scoring ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+                Score
+              </Button>
+            )}
+            <Button size="sm" onClick={onDraft}>
+              Match & draft <ArrowRight className="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={onArchive} aria-label="Archive job">
+              <Archive className="size-4" />
+            </Button>
+          </div>
+        </div>
+
+        {score != null && job.relevance_rationale && (
+          <p className="mt-3 rounded-md bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
+            <span className="font-medium text-foreground">Why:</span> {job.relevance_rationale}
+          </p>
+        )}
+
+        <button
+          onClick={() => setExpanded((v) => !v)}
+          className="mt-3 text-sm font-medium text-primary underline-offset-2 hover:underline"
+        >
+          {expanded ? 'Hide description' : 'Show description'}
+        </button>
+        {expanded && (
+          <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{job.description}</p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Add job dialog
+// ---------------------------------------------------------------------------
+
+function AddJobDialog({ onAdded }: { onAdded: (jobId: string) => void }) {
+  const { profile } = useAppState()
+  const [url, setUrl] = useState('')
+  const [title, setTitle] = useState('')
+  const [company, setCompany] = useState('')
+  const [location, setLocation] = useState('')
+  const [country, setCountry] = useState('')
+  const [description, setDescription] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [stage, setStage] = useState<'form' | 'scoring'>('form')
+
+  function guessFromUrl(raw: string) {
+    try {
+      const u = new URL(raw.startsWith('http') ? raw : `https://${raw}`)
+      const host = u.hostname.replace(/^www\./, '')
+      const parts = host.split('.')
+      const name = parts[parts.length - 2] ?? host
+      setCompany(
+        name
+          .split(/[-_]/)
+          .map((w) => w[0].toUpperCase() + w.slice(1))
+          .join(' '),
+      )
+    } catch {
+      // ignore, user can type it
+    }
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!profile) {
+      toast.error('Set up your profile first so jobs can be scored against it.')
+      return
+    }
+    if (!title.trim() || !company.trim()) {
+      toast.error('Title and company are required.')
+      return
+    }
+    setBusy(true)
+    try {
+      const { job, created } = await db.insertJob({
+        title: title.trim(),
+        company_name: company.trim(),
+        location: location.trim() || null,
+        country: country.trim() || null,
+        description: description.trim() || null,
+        source: 'manual',
+        source_url: url.trim() || null,
+      })
+      if (!created) {
+        toast.info('This job already exists — continuing to draft.')
+      }
+      setStage('scoring')
+      const result = await ai.scoreSingleJob(profile, job)
+      await db.updateJob(job.id, {
+        relevance_score: result.score,
+        relevance_rationale: result.rationale,
+        relevance_status: 'scored',
+      })
+      onAdded(job.id)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not add job')
+      setStage('form')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogHeader>
+        <DialogTitle>{stage === 'form' ? 'Add a job manually' : 'Scoring…'}</DialogTitle>
+        <DialogDescription>
+          {stage === 'form'
+            ? 'Paste a job link or job description you found. Adwuma never scrapes job boards — you paste, we process.'
+            : 'Checking this job against your profile…'}
+        </DialogDescription>
+      </DialogHeader>
+      {stage === 'form' ? (
+        <form onSubmit={submit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="job-url">Job URL (optional)</Label>
+            <Input
+              id="job-url"
+              value={url}
+              onChange={(e) => {
+                setUrl(e.target.value)
+                if (!company) guessFromUrl(e.target.value)
+              }}
+              placeholder="https://…"
+            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="job-title">Job title *</Label>
+              <Input id="job-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Mobile Phone Repair Technician" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="job-company">Company *</Label>
+              <Input id="job-company" value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Acme Repairs" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="job-location">Location</Label>
+              <Input id="job-location" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Dubai" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="job-country">Country</Label>
+              <Input id="job-country" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="UAE" />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="job-description">Job description (paste text)</Label>
+            <Textarea id="job-description" rows={6} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Paste the full description here…" />
+          </div>
+          <DialogFooter>
+            <Button type="submit" disabled={busy}>
+              {busy && <Loader2 className="size-4 animate-spin" />}
+              Add & score
+            </Button>
+          </DialogFooter>
+        </form>
+      ) : (
+        <div className="flex justify-center py-8">
+          <Loader2 className="size-6 animate-spin" />
+        </div>
+      )}
+    </DialogContent>
+  )
+}
+
+export { scoreColor }

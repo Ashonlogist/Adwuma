@@ -1,0 +1,147 @@
+// Shared helpers for Edge Functions: Claude calls with strict JSON output,
+// plus polite fetching utilities for contact discovery.
+
+const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
+
+export type ClaudeResult = {
+  text: string
+  model: string
+}
+
+export async function callClaude(opts: {
+  system: string
+  prompt: string
+  json?: boolean
+  maxTokens?: number
+}): Promise<string> {
+  const key = Deno.env.get('ANTHROPIC_API_KEY')
+  if (!key) throw new Error('ANTHROPIC_API_KEY is not set')
+  const model = Deno.env.get('CLAUDE_MODEL') ?? 'claude-sonnet-4-5'
+  const res = await fetch(ANTHROPIC_URL, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': key,
+      'anthropic-version': '2023-06-01',
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: opts.maxTokens ?? 2048,
+      system: opts.system,
+      messages: [{ role: 'user', content: opts.prompt }],
+    }),
+  })
+  if (!res.ok) {
+    const body = await res.text()
+    throw new Error(`Anthropic ${res.status}: ${body.slice(0, 300)}`)
+  }
+  const data = await res.json()
+  const text = data.content
+    ?.filter((b: { type: string }) => b.type === 'text')
+    .map((b: { text: string }) => b.text)
+    .join('\n')
+  if (opts.json) return stripJson(text ?? '')
+  return text ?? ''
+}
+
+/**
+ * The spec asks for "only valid JSON, no preamble or markdown fences". We still
+ * strip defensively on the function side so a stray thought never breaks a job.
+ */
+export function stripJson(text: string): string {
+  const trimmed = text.trim()
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/)
+  if (fenced) return fenced[1].trim()
+  const start = trimmed.indexOf('[')
+  const objStart = trimmed.indexOf('{')
+  const first = start === -1 ? objStart : objStart === -1 ? start : Math.min(start, objStart)
+  if (first === -1) return trimmed
+  const lastBracket = trimmed.lastIndexOf(']')
+  const lastBrace = trimmed.lastIndexOf('}')
+  const last = Math.max(lastBracket, lastBrace)
+  if (last === -1) return trimmed.slice(first)
+  return trimmed.slice(first, last + 1)
+}
+
+export function parseJson<T>(text: string): T {
+  const cleaned = stripJson(text)
+  try {
+    return JSON.parse(cleaned) as T
+  } catch {
+    // Last resort: try to repair trailing commas / unbalanced braces minimally.
+    throw new Error('Model did not return parseable JSON')
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Polite fetching (contact discovery)
+// ---------------------------------------------------------------------------
+
+export const USER_AGENT =
+  'AdwumaJobAssistant/1.0 (+https://adwuma.local; personal job-search outreach tool)'
+
+export async function politeFetch(url: string): Promise<string | null> {
+  const body = await fetchText(url)
+  return body
+}
+
+async function fetchText(url: string): Promise<string | null> {
+  try {
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), 12_000)
+    const res = await fetch(url, {
+      headers: {
+        'user-agent': USER_AGENT,
+        accept: 'text/html,application/xhtml+xml',
+      },
+      redirect: 'follow',
+      signal: ctrl.signal,
+    })
+    clearTimeout(timer)
+    if (!res.ok) return null
+    const ct = res.headers.get('content-type') ?? ''
+    if (!ct.includes('html')) return null
+    return await res.text()
+  } catch {
+    return null
+  }
+}
+
+/** Returns whether robots.txt disallows crawling the given path. */
+export async function robotsAllowed(url: URL): Promise<boolean> {
+  try {
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), 6000)
+    const res = await fetch(`${url.origin}/robots.txt`, {
+      headers: { 'user-agent': USER_AGENT },
+      signal: ctrl.signal,
+    })
+    clearTimeout(timer)
+    if (!res.ok) return true // no robots.txt → assume allowed
+    const text = await res.text()
+    const rules = text
+      .split('\n')
+      .filter((l) => l.trim().toLowerCase().startsWith('disallow:'))
+      .map((l) => l.split(':').slice(1).join(':').trim())
+      .filter(Boolean)
+    const path = url.pathname
+    return !rules.some((r) => r !== '*' && path.startsWith(r))
+  } catch {
+    return true
+  }
+}
+
+export async function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms))
+}
+
+/** Safe message extraction from an unknown caught value. */
+export function errMsg(e: unknown): string {
+  if (e instanceof Error) return e.message
+  if (typeof e === 'string') return e
+  try {
+    return JSON.stringify(e)
+  } catch {
+    return String(e)
+  }
+}

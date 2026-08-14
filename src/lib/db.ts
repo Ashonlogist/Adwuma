@@ -1,0 +1,782 @@
+// Data access layer. Two backends:
+//
+//  - "supabase": real Postgres via the Supabase client (RLS scoped by
+//    auth.uid()). Edge Functions handle the heavy AI/server work.
+//  - "demo": localStorage-backed store so the product is fully usable
+//    without any backend credentials.
+//
+// Every public function below works in both modes with identical signatures.
+
+import { getSupabase } from './supabase'
+import { mode } from './env'
+import { DEMO_KEY } from './env'
+import {
+  demoAppConfig,
+  demoApplications,
+  demoCompanies,
+  demoContacts,
+  demoJobs,
+  demoOwnerId,
+  demoProfile,
+  demoTargetCompanies,
+  type DemoSchema,
+} from './mock-data'
+import type {
+  AppConfig,
+  Application,
+  ApplicationWithRelations,
+  CandidateProfile,
+  Company,
+  Contact,
+  ContactWithCompany,
+  Job,
+  JobWithCompany,
+  TargetCompany,
+  TargetCompanyWithCompany,
+} from './types'
+
+// ---------------------------------------------------------------------------
+// Demo store
+// ---------------------------------------------------------------------------
+
+function loadDemo(): DemoSchema {
+  try {
+    const raw = localStorage.getItem(DEMO_KEY)
+    if (raw) return JSON.parse(raw) as DemoSchema
+  } catch {
+    // fall through to reseed
+  }
+  return {
+    candidate_profile: [demoProfile],
+    companies: demoCompanies,
+    jobs: demoJobs,
+    contacts: demoContacts,
+    applications: demoApplications,
+    target_companies: demoTargetCompanies,
+    app_config: [demoAppConfig],
+  }
+}
+
+function persistDemo(data: DemoSchema) {
+  localStorage.setItem(DEMO_KEY, JSON.stringify(data))
+}
+
+let demoCache: DemoSchema | null = null
+function getDemo(): DemoSchema {
+  if (!demoCache) demoCache = loadDemo()
+  return demoCache
+}
+
+const isDemo = () => mode() === 'demo'
+
+const uid = () =>
+  crypto.randomUUID?.() ??
+  `${Date.now()}-${Math.random().toString(36).slice(2)}`
+
+async function demoOwner(): Promise<string> {
+  return demoOwnerId
+}
+
+async function supabaseOwner(): Promise<string> {
+  const sb = getSupabase()
+  if (!sb) throw new Error('Supabase is not configured')
+  const { data } = await sb.auth.getUser()
+  if (!data.user) throw new Error('Not signed in')
+  return data.user.id
+}
+
+function ownerId(): Promise<string> {
+  return isDemo() ? demoOwner() : supabaseOwner()
+}
+
+// ---------------------------------------------------------------------------
+// Candidate profile
+// ---------------------------------------------------------------------------
+
+export async function getProfile(): Promise<CandidateProfile | null> {
+  const owner = await ownerId()
+  if (isDemo()) {
+    return getDemo().candidate_profile.find((p) => p.owner_id === owner) ?? null
+  }
+  const sb = getSupabase()!
+  const { data, error } = await sb
+    .from('candidate_profile')
+    .select('*')
+    .eq('owner_id', owner)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  return (data as CandidateProfile) ?? null
+}
+
+export async function saveProfile(
+  profile: Omit<CandidateProfile, 'id' | 'owner_id' | 'created_at' | 'updated_at'> &
+    Partial<Pick<CandidateProfile, 'id'>>,
+): Promise<CandidateProfile> {
+  const owner = await ownerId()
+  const now = new Date().toISOString()
+  if (isDemo()) {
+    const data = getDemo()
+    const existing = data.candidate_profile.find((p) => p.owner_id === owner)
+    if (existing) {
+      Object.assign(existing, profile, { owner_id: owner, updated_at: now })
+    } else {
+      data.candidate_profile.push({
+        id: uid(),
+        owner_id: owner,
+        ...profile,
+        created_at: now,
+        updated_at: now,
+      } as CandidateProfile)
+    }
+    persistDemo(data)
+    return data.candidate_profile.find((p) => p.owner_id === owner)!
+  }
+  const sb = getSupabase()!
+  const { data: existing } = await sb
+    .from('candidate_profile')
+    .select('id')
+    .eq('owner_id', owner)
+    .maybeSingle()
+  if (existing) {
+    const { data, error } = await sb
+      .from('candidate_profile')
+      .update({ ...profile, owner_id: owner })
+      .eq('owner_id', owner)
+      .select('*')
+      .single()
+    if (error) throw new Error(error.message)
+    return data as CandidateProfile
+  }
+  const { data, error } = await sb
+    .from('candidate_profile')
+    .insert({ ...profile, owner_id: owner })
+    .select('*')
+    .single()
+  if (error) throw new Error(error.message)
+  return data as CandidateProfile
+}
+
+// ---------------------------------------------------------------------------
+// Companies
+// ---------------------------------------------------------------------------
+
+export async function listCompanies(): Promise<Company[]> {
+  const owner = await ownerId()
+  if (isDemo()) {
+    return getDemo().companies.filter((c) => c.owner_id === owner)
+  }
+  const sb = getSupabase()!
+  const { data, error } = await sb
+    .from('companies')
+    .select('*')
+    .eq('owner_id', owner)
+    .order('name')
+  if (error) throw new Error(error.message)
+  return (data as Company[]) ?? []
+}
+
+export async function getCompany(id: string): Promise<Company | null> {
+  if (isDemo()) {
+    return getDemo().companies.find((c) => c.id === id) ?? null
+  }
+  const sb = getSupabase()!
+  const { data, error } = await sb.from('companies').select('*').eq('id', id).maybeSingle()
+  if (error) throw new Error(error.message)
+  return (data as Company) ?? null
+}
+
+/** Returns the company row, creating it if needed (keyed by name per owner). */
+export async function ensureCompany(input: {
+  name: string
+  website?: string | null
+  country?: string | null
+  notes?: string | null
+}): Promise<Company> {
+  const owner = await ownerId()
+  const name = input.name.trim()
+  if (isDemo()) {
+    const data = getDemo()
+    const existing = data.companies.find(
+      (c) => c.owner_id === owner && c.name.toLowerCase() === name.toLowerCase(),
+    )
+    if (existing) return existing
+    const company: Company = {
+      id: uid(),
+      owner_id: owner,
+      name,
+      website: input.website ?? null,
+      country: input.country ?? null,
+      notes: input.notes ?? null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }
+    data.companies.push(company)
+    persistDemo(data)
+    return company
+  }
+  const sb = getSupabase()!
+  const { data: existing } = await sb
+    .from('companies')
+    .select('*')
+    .eq('owner_id', owner)
+    .ilike('name', name)
+    .maybeSingle()
+  if (existing) return existing as Company
+  const { data, error } = await sb
+    .from('companies')
+    .insert({ owner_id: owner, name, website: input.website ?? null, country: input.country ?? null, notes: input.notes ?? null })
+    .select('*')
+    .single()
+  if (error) throw new Error(error.message)
+  return data as Company
+}
+
+export async function updateCompany(
+  id: string,
+  patch: Partial<Pick<Company, 'website' | 'country' | 'notes' | 'name'>>,
+): Promise<void> {
+  if (isDemo()) {
+    const data = getDemo()
+    const c = data.companies.find((x) => x.id === id)
+    if (c) Object.assign(c, patch, { updated_at: new Date().toISOString() })
+    persistDemo(data)
+    return
+  }
+  const sb = getSupabase()!
+  const { error } = await sb.from('companies').update(patch).eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+// ---------------------------------------------------------------------------
+// Jobs
+// ---------------------------------------------------------------------------
+
+export type JobFilter = {
+  status?: 'active' | 'archived'
+  minScore?: number
+  country?: string | null
+  search?: string | null
+  includeUnscored?: boolean
+}
+
+export async function listJobs(filter: JobFilter = {}): Promise<JobWithCompany[]> {
+  const owner = await ownerId()
+  if (isDemo()) {
+    let rows = getDemo().jobs.filter((j) => j.owner_id === owner)
+    if (filter.status) rows = rows.filter((j) => j.status === filter.status)
+    if (filter.country) rows = rows.filter((j) => j.country === filter.country)
+    if (filter.search) {
+      const q = filter.search.toLowerCase()
+      rows = rows.filter(
+        (j) =>
+          j.title.toLowerCase().includes(q) ||
+          j.company_name.toLowerCase().includes(q) ||
+          (j.description ?? '').toLowerCase().includes(q),
+      )
+    }
+    const companies = getDemo().companies
+    return rows
+      .map((job) => ({
+        ...job,
+        company: job.company_id ? companies.find((c) => c.id === job.company_id) ?? null : null,
+      }))
+      .sort((a, b) => (b.relevance_score ?? -1) - (a.relevance_score ?? -1))
+  }
+  const sb = getSupabase()!
+  let query = sb
+    .from('jobs')
+    .select('*, company:companies(*)')
+    .eq('owner_id', owner)
+  if (filter.status) query = query.eq('status', filter.status)
+  if (filter.country) query = query.eq('country', filter.country)
+  if (filter.search) query = query.ilike('title', `%${filter.search}%`)
+  const { data, error } = await query.order('relevance_score', { ascending: false, nullsFirst: false })
+  if (error) throw new Error(error.message)
+  return (data as JobWithCompany[]) ?? []
+}
+
+export async function getJob(id: string): Promise<JobWithCompany | null> {
+  if (isDemo()) {
+    const job = getDemo().jobs.find((j) => j.id === id) ?? null
+    if (!job) return null
+    const company = job.company_id
+      ? getDemo().companies.find((c) => c.id === job.company_id) ?? null
+      : null
+    return { ...job, company }
+  }
+  const sb = getSupabase()!
+  const { data, error } = await sb
+    .from('jobs')
+    .select('*, company:companies(*)')
+    .eq('id', id)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  return (data as unknown as JobWithCompany) ?? null
+}
+
+export type NewJob = {
+  title: string
+  company_name: string
+  location?: string | null
+  country?: string | null
+  description?: string | null
+  source: Job['source']
+  source_url?: string | null
+  posted_date?: string | null
+  raw_payload?: Record<string, unknown>
+}
+
+/** Insert with dedupe. Returns { job, created } — created=false when a match exists. */
+export async function insertJob(input: NewJob): Promise<{ job: Job; created: boolean }> {
+  const owner = await ownerId()
+  if (isDemo()) {
+    const data = getDemo()
+    const match = data.jobs.find(
+      (j) =>
+        j.owner_id === owner &&
+        ((input.source_url && j.source_url === input.source_url) ||
+          (j.title.trim().toLowerCase() === input.title.trim().toLowerCase() &&
+            j.company_name.trim().toLowerCase() === input.company_name.trim().toLowerCase() &&
+            (j.country ?? null) === (input.country ?? null))),
+    )
+    if (match) return { job: match, created: false }
+    const now = new Date().toISOString()
+    const job: Job = {
+      id: uid(),
+      owner_id: owner,
+      title: input.title,
+      company_name: input.company_name,
+      company_id: null,
+      location: input.location ?? null,
+      country: input.country ?? null,
+      description: input.description ?? null,
+      salary_min: null,
+      salary_max: null,
+      salary_currency: null,
+      source: input.source,
+      source_url: input.source_url ?? null,
+      posted_date: input.posted_date ?? null,
+      raw_payload: input.raw_payload ?? {},
+      relevance_score: null,
+      relevance_rationale: null,
+      relevance_status: 'pending',
+      status: 'active',
+      created_at: now,
+      updated_at: now,
+    }
+    data.jobs.push(job)
+    persistDemo(data)
+    return { job, created: true }
+  }
+  const sb = getSupabase()!
+  if (input.source_url) {
+    const { data: existing } = await sb
+      .from('jobs')
+      .select('*')
+      .eq('owner_id', owner)
+      .eq('source_url', input.source_url)
+      .maybeSingle()
+    if (existing) return { job: existing as Job, created: false }
+  }
+  const { data, error } = await sb
+    .from('jobs')
+    .insert({ owner_id: owner, ...input, company_id: null, salary_min: null, salary_max: null, salary_currency: null, relevance_score: null, relevance_rationale: null, relevance_status: 'pending', status: 'active' })
+    .select('*')
+    .single()
+  if (error) throw new Error(error.message)
+  return { job: data as Job, created: true }
+}
+
+export async function updateJob(
+  id: string,
+  patch: Partial<Pick<Job, 'relevance_score' | 'relevance_rationale' | 'relevance_status' | 'status' | 'company_id'>>,
+): Promise<void> {
+  if (isDemo()) {
+    const data = getDemo()
+    const j = data.jobs.find((x) => x.id === id)
+    if (j) Object.assign(j, patch, { updated_at: new Date().toISOString() })
+    persistDemo(data)
+    return
+  }
+  const sb = getSupabase()!
+  const { error } = await sb.from('jobs').update(patch).eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+export async function archiveJob(id: string): Promise<void> {
+  await updateJob(id, { status: 'archived' })
+}
+
+// ---------------------------------------------------------------------------
+// Contacts
+// ---------------------------------------------------------------------------
+
+export type ContactInput = Omit<Contact, 'id' | 'owner_id' | 'created_at' | 'updated_at'>
+
+export async function listContacts(companyId?: string): Promise<Contact[]> {
+  const owner = await ownerId()
+  if (isDemo()) {
+    let rows = getDemo().contacts.filter((c) => c.owner_id === owner)
+    if (companyId) rows = rows.filter((c) => c.company_id === companyId)
+    return rows
+  }
+  const sb = getSupabase()!
+  let query = sb.from('contacts').select('*').eq('owner_id', owner)
+  if (companyId) query = query.eq('company_id', companyId)
+  const { data, error } = await query
+  if (error) throw new Error(error.message)
+  return (data as Contact[]) ?? []
+}
+
+export async function listContactsWithCompany(): Promise<ContactWithCompany[]> {
+  const owner = await ownerId()
+  if (isDemo()) {
+    const companies = getDemo().companies
+    return getDemo()
+      .contacts.filter((c) => c.owner_id === owner)
+      .map((contact) => ({
+        ...contact,
+        company: contact.company_id ? companies.find((c) => c.id === contact.company_id) ?? null : null,
+      }))
+  }
+  const sb = getSupabase()!
+  const { data, error } = await sb
+    .from('contacts')
+    .select('*, company:companies(*)')
+    .eq('owner_id', owner)
+  if (error) throw new Error(error.message)
+  return (data as ContactWithCompany[]) ?? []
+}
+
+export async function upsertContact(input: ContactInput): Promise<Contact> {
+  const owner = await ownerId()
+  if (isDemo()) {
+    const data = getDemo()
+    const existing = data.contacts.find(
+      (c) =>
+        c.owner_id === owner &&
+        c.company_id === input.company_id &&
+        ((c.email && c.email === input.email) || (c.whatsapp_number && c.whatsapp_number === input.whatsapp_number)),
+    )
+    const now = new Date().toISOString()
+    if (existing) {
+      Object.assign(existing, input, { updated_at: now })
+      persistDemo(data)
+      return existing
+    }
+    const contact: Contact = { id: uid(), owner_id: owner, ...input, created_at: now, updated_at: now }
+    data.contacts.push(contact)
+    persistDemo(data)
+    return contact
+  }
+  const sb = getSupabase()!
+  const { data, error } = await sb
+    .from('contacts')
+    .insert({ owner_id: owner, ...input })
+    .select('*')
+    .single()
+  if (error) throw new Error(error.message)
+  return data as Contact
+}
+
+export async function deleteContact(id: string): Promise<void> {
+  if (isDemo()) {
+    const data = getDemo()
+    data.contacts = data.contacts.filter((c) => c.id !== id)
+    persistDemo(data)
+    return
+  }
+  const sb = getSupabase()!
+  const { error } = await sb.from('contacts').delete().eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+// ---------------------------------------------------------------------------
+// Applications
+// ---------------------------------------------------------------------------
+
+export type NewApplication = {
+  job_id: string | null
+  contact_id: string | null
+  company_id: string | null
+  channel: 'email' | 'whatsapp'
+  draft_subject: string | null
+  draft_body: string
+}
+
+export async function createApplication(input: NewApplication): Promise<Application> {
+  const owner = await ownerId()
+  const now = new Date().toISOString()
+  if (isDemo()) {
+    const data = getDemo()
+    const app: Application = {
+      id: uid(),
+      owner_id: owner,
+      ...input,
+      status: 'drafted',
+      sent_at: null,
+      follow_up_sent_at: null,
+      last_updated_at: now,
+      created_at: now,
+    }
+    data.applications.push(app)
+    persistDemo(data)
+    return app
+  }
+  const sb = getSupabase()!
+  const { data, error } = await sb
+    .from('applications')
+    .insert({ owner_id: owner, ...input, status: 'drafted', sent_at: null, follow_up_sent_at: null, last_updated_at: now })
+    .select('*')
+    .single()
+  if (error) throw new Error(error.message)
+  return data as Application
+}
+
+export async function updateApplication(
+  id: string,
+  patch: Partial<Pick<Application, 'draft_subject' | 'draft_body' | 'status' | 'sent_at' | 'follow_up_sent_at' | 'channel'>>,
+): Promise<void> {
+  if (isDemo()) {
+    const data = getDemo()
+    const a = data.applications.find((x) => x.id === id)
+    if (a) Object.assign(a, patch, { last_updated_at: new Date().toISOString() })
+    persistDemo(data)
+    return
+  }
+  const sb = getSupabase()!
+  const { error } = await sb
+    .from('applications')
+    .update({ ...patch, last_updated_at: new Date().toISOString() })
+    .eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+export async function deleteApplication(id: string): Promise<void> {
+  if (isDemo()) {
+    const data = getDemo()
+    data.applications = data.applications.filter((a) => a.id !== id)
+    persistDemo(data)
+    return
+  }
+  const sb = getSupabase()!
+  const { error } = await sb.from('applications').delete().eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+export async function listApplications(
+  status?: Application['status'],
+): Promise<ApplicationWithRelations[]> {
+  const owner = await ownerId()
+  if (isDemo()) {
+    let rows = getDemo().applications.filter((a) => a.owner_id === owner)
+    if (status) rows = rows.filter((a) => a.status === status)
+    const { jobs, companies, contacts } = getDemo()
+    return rows
+      .map((app) => ({
+        ...app,
+        job: app.job_id ? jobs.find((j) => j.id === app.job_id) ?? null : null,
+        company: app.company_id ? companies.find((c) => c.id === app.company_id) ?? null : null,
+        contact: app.contact_id ? contacts.find((c) => c.id === app.contact_id) ?? null : null,
+      }))
+      .sort((a, b) => b.last_updated_at.localeCompare(a.last_updated_at))
+  }
+  const sb = getSupabase()!
+  let query = sb
+    .from('applications')
+    .select('*, job:jobs(*), company:companies(*), contact:contacts(*)')
+    .eq('owner_id', owner)
+  if (status) query = query.eq('status', status)
+  const { data, error } = await query.order('last_updated_at', { ascending: false })
+  if (error) throw new Error(error.message)
+  return (data as ApplicationWithRelations[]) ?? []
+}
+
+export async function getApplication(id: string): Promise<ApplicationWithRelations | null> {
+  if (isDemo()) {
+    const app = getDemo().applications.find((a) => a.id === id) ?? null
+    if (!app) return null
+    const { jobs, companies, contacts } = getDemo()
+    return {
+      ...app,
+      job: app.job_id ? jobs.find((j) => j.id === app.job_id) ?? null : null,
+      company: app.company_id ? companies.find((c) => c.id === app.company_id) ?? null : null,
+      contact: app.contact_id ? contacts.find((c) => c.id === app.contact_id) ?? null : null,
+    }
+  }
+  const sb = getSupabase()!
+  const { data, error } = await sb
+    .from('applications')
+    .select('*, job:jobs(*), company:companies(*), contact:contacts(*)')
+    .eq('id', id)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  return (data as unknown as ApplicationWithRelations) ?? null
+}
+
+// ---------------------------------------------------------------------------
+// Target companies
+// ---------------------------------------------------------------------------
+
+export async function listTargetCompanies(): Promise<TargetCompanyWithCompany[]> {
+  const owner = await ownerId()
+  if (isDemo()) {
+    const companies = getDemo().companies
+    return getDemo()
+      .target_companies.filter((t) => t.owner_id === owner)
+      .map((t) => ({
+        ...t,
+        company: companies.find((c) => c.id === t.company_id) ?? null,
+      }))
+      .sort((a, b) => a.priority - b.priority)
+  }
+  const sb = getSupabase()!
+  const { data, error } = await sb
+    .from('target_companies')
+    .select('*, company:companies(*)')
+    .eq('owner_id', owner)
+    .order('priority')
+  if (error) throw new Error(error.message)
+  return (data as TargetCompanyWithCompany[]) ?? []
+}
+
+export async function addTargetCompany(input: {
+  company_id: string
+  country?: string | null
+  priority?: number
+}): Promise<TargetCompany> {
+  const owner = await ownerId()
+  const now = new Date().toISOString()
+  if (isDemo()) {
+    const data = getDemo()
+    const existing = data.target_companies.find(
+      (t) => t.owner_id === owner && t.company_id === input.company_id,
+    )
+    if (existing) return existing
+    const row: TargetCompany = {
+      id: uid(),
+      owner_id: owner,
+      company_id: input.company_id,
+      country: input.country ?? null,
+      priority: input.priority ?? 3,
+      last_checked_at: null,
+      created_at: now,
+    }
+    data.target_companies.push(row)
+    persistDemo(data)
+    return row
+  }
+  const sb = getSupabase()!
+  const { data, error } = await sb
+    .from('target_companies')
+    .insert({ owner_id: owner, company_id: input.company_id, country: input.country ?? null, priority: input.priority ?? 3 })
+    .select('*')
+    .single()
+  if (error) throw new Error(error.message)
+  return data as TargetCompany
+}
+
+export async function updateTargetCompany(
+  id: string,
+  patch: Partial<Pick<TargetCompany, 'priority' | 'country' | 'last_checked_at'>>,
+): Promise<void> {
+  if (isDemo()) {
+    const data = getDemo()
+    const t = data.target_companies.find((x) => x.id === id)
+    if (t) Object.assign(t, patch)
+    persistDemo(data)
+    return
+  }
+  const sb = getSupabase()!
+  const { error } = await sb.from('target_companies').update(patch).eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+export async function removeTargetCompany(id: string): Promise<void> {
+  if (isDemo()) {
+    const data = getDemo()
+    data.target_companies = data.target_companies.filter((t) => t.id !== id)
+    persistDemo(data)
+    return
+  }
+  const sb = getSupabase()!
+  const { error } = await sb.from('target_companies').delete().eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+// ---------------------------------------------------------------------------
+// App config
+// ---------------------------------------------------------------------------
+
+export async function getAppConfig(): Promise<AppConfig | null> {
+  const owner = await ownerId()
+  if (isDemo()) {
+    return getDemo().app_config.find((c) => c.owner_id === owner) ?? null
+  }
+  const sb = getSupabase()!
+  const { data, error } = await sb
+    .from('app_config')
+    .select('*')
+    .eq('owner_id', owner)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  return (data as AppConfig) ?? null
+}
+
+export async function saveAppConfig(
+  patch: Partial<Pick<AppConfig, 'relevance_threshold' | 'email_send_method' | 'sources'>>,
+): Promise<AppConfig> {
+  const owner = await ownerId()
+  const now = new Date().toISOString()
+  if (isDemo()) {
+    const data = getDemo()
+    const existing = data.app_config.find((c) => c.owner_id === owner)
+    if (existing) {
+      Object.assign(existing, patch, { updated_at: now })
+    } else {
+      data.app_config.push({
+        id: uid(),
+        owner_id: owner,
+        relevance_threshold: 50,
+        email_send_method: 'mailto',
+        sources: [],
+        ...patch,
+        created_at: now,
+        updated_at: now,
+      })
+    }
+    persistDemo(data)
+    return data.app_config.find((c) => c.owner_id === owner)!
+  }
+  const sb = getSupabase()!
+  const { data: existing } = await sb.from('app_config').select('id').eq('owner_id', owner).maybeSingle()
+  if (existing) {
+    const { data, error } = await sb
+      .from('app_config')
+      .update({ ...patch, owner_id: owner })
+      .eq('owner_id', owner)
+      .select('*')
+      .single()
+    if (error) throw new Error(error.message)
+    return data as AppConfig
+  }
+  const { data, error } = await sb
+    .from('app_config')
+    .insert({ owner_id: owner, ...patch })
+    .select('*')
+    .single()
+  if (error) throw new Error(error.message)
+  return data as AppConfig
+}
+
+// ---------------------------------------------------------------------------
+// Misc helpers
+// ---------------------------------------------------------------------------
+
+/** Demo store access for dev/testing (e.g. "reset demo data" button). */
+export function resetDemoData() {
+  demoCache = null
+  localStorage.removeItem(DEMO_KEY)
+}
+
+export const isDemoMode = isDemo

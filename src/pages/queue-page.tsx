@@ -1,0 +1,318 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { toast } from 'sonner'
+import {
+  Building2,
+  Check,
+  ExternalLink,
+  Inbox,
+  Loader2,
+  Mail,
+  MessageCircle,
+  Pencil,
+  Save,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { Label } from '@/components/ui/label'
+import { ConfidenceBadge } from '@/components/confidence-badge'
+import { PageHeader } from '@/components/page-header'
+import * as db from '@/lib/db'
+import { formatRelative } from '@/lib/format'
+import type { ApplicationWithRelations } from '@/lib/types'
+
+const waLink = (number: string, text: string) =>
+  `https://wa.me/${number.replace(/[^\d]/g, '')}?text=${encodeURIComponent(text)}`
+
+const mailtoLink = (email: string, subject: string, body: string) =>
+  `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+
+export function QueuePage() {
+  const [drafts, setDrafts] = useState<ApplicationWithRelations[]>([])
+  const [loading, setLoading] = useState(true)
+  const [quickMode, setQuickMode] = useState(false)
+  const [cursor, setCursor] = useState(0)
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        setDrafts(await db.listApplications('drafted'))
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to load queue')
+      } finally {
+        setLoading(false)
+      }
+    })()
+  }, [])
+
+  const current = quickMode ? drafts[cursor] ?? null : null
+
+  async function markSent(app: ApplicationWithRelations) {
+    await db.updateApplication(app.id, {
+      status: 'sent',
+      sent_at: new Date().toISOString(),
+    })
+    setDrafts((ds) => ds.filter((d) => d.id !== app.id))
+    if (quickMode) setCursor((c) => Math.max(0, c))
+  }
+
+  async function discard(app: ApplicationWithRelations) {
+    await db.deleteApplication(app.id)
+    setDrafts((ds) => ds.filter((d) => d.id !== app.id))
+    if (quickMode) setCursor((c) => Math.max(0, c))
+  }
+
+  function sendLink(app: ApplicationWithRelations): string {
+    const contact = app.contact
+    if (app.channel === 'email' && contact?.email) {
+      return mailtoLink(contact.email, app.draft_subject ?? '', app.draft_body)
+    }
+    if (app.channel === 'whatsapp' && contact?.whatsapp_number) {
+      return waLink(contact.whatsapp_number, app.draft_body)
+    }
+    return '#'
+  }
+
+  function onApprove(app: ApplicationWithRelations) {
+    const link = sendLink(app)
+    if (link === '#') {
+      toast.error('No destination for this channel — edit the draft or discard it.')
+      return
+    }
+    void markSent(app)
+    window.open(link, '_blank', 'noopener')
+    toast.success(
+      app.channel === 'email'
+        ? 'Opening your mail app with the drafted message — hit send there.'
+        : 'Opening WhatsApp with the message pre-filled — hit send there.',
+    )
+  }
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-16 text-muted-foreground">
+        <Loader2 className="size-6 animate-spin" />
+      </div>
+    )
+  }
+
+  if (drafts.length === 0) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Review & Send" description="Drafts awaiting your human approval." />
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
+            <Inbox className="size-10 text-muted-foreground" />
+            <div>
+              <p className="font-medium">Queue is empty</p>
+              <p className="text-sm text-muted-foreground">
+                Draft outreach from the <Link to="/jobs" className="text-primary underline-offset-2 hover:underline">job feed</Link> to build your queue.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Review & Send"
+        description="Every message here is drafted by AI and sent by you — one human click per message, always."
+        actions={
+          <div className="flex items-center gap-2">
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={quickMode}
+                onChange={(e) => {
+                  setQuickMode(e.target.checked)
+                  setCursor(0)
+                }}
+              />
+              Quick mode — one at a time
+            </label>
+            <Badge variant="secondary">{drafts.length} pending</Badge>
+          </div>
+        }
+      />
+
+      {quickMode && current ? (
+        <div className="mx-auto max-w-2xl">
+          <div className="mb-3 flex items-center justify-between text-sm text-muted-foreground">
+            <span>
+              {cursor + 1} of {drafts.length}
+            </span>
+            <div className="flex gap-1">
+              <Button variant="outline" size="sm" disabled={cursor === 0} onClick={() => setCursor((c) => c - 1)}>
+                Previous
+              </Button>
+              <Button variant="outline" size="sm" disabled={cursor >= drafts.length - 1} onClick={() => setCursor((c) => c + 1)}>
+                Next
+              </Button>
+            </div>
+          </div>
+          <QueueCard
+            app={current}
+            onApprove={() => onApprove(current)}
+            onDiscard={() => discard(current)}
+            onSaved={(updated) => {
+              setDrafts((ds) => ds.map((d) => (d.id === updated.id ? { ...d, ...updated } : d)))
+            }}
+          />
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {drafts.map((app) => (
+            <QueueCard
+              key={app.id}
+              app={app}
+              onApprove={() => onApprove(app)}
+              onDiscard={() => discard(app)}
+              onSaved={(updated) => {
+                setDrafts((ds) => ds.map((d) => (d.id === updated.id ? { ...d, ...updated } : d)))
+              }}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function QueueCard({
+  app,
+  onApprove,
+  onDiscard,
+  onSaved,
+}: {
+  app: ApplicationWithRelations
+  onApprove: () => void
+  onDiscard: () => void
+  onSaved: (updated: ApplicationWithRelations) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const [subject, setSubject] = useState(app.draft_subject ?? '')
+  const [body, setBody] = useState(app.draft_body)
+  const [saving, setSaving] = useState(false)
+  const contact = app.contact
+  const channelDest =
+    app.channel === 'email'
+      ? contact?.email ?? 'no email'
+      : contact?.whatsapp_number ?? 'no WhatsApp'
+
+  async function saveEdit() {
+    setSaving(true)
+    try {
+      await db.updateApplication(app.id, {
+        draft_subject: app.channel === 'email' ? subject : null,
+        draft_body: body,
+      })
+      onSaved({ ...app, draft_subject: subject, draft_body: body })
+      setEditing(false)
+      toast.success('Draft updated.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Card>
+      <CardContent className="pt-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold">{app.job?.title ?? 'Speculative outreach'}</span>
+              {app.channel === 'email' ? (
+                <Badge variant="outline" className="gap-1 text-sky-600">
+                  <Mail className="size-3" /> Email
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="gap-1 text-emerald-600">
+                  <MessageCircle className="size-3" /> WhatsApp
+                </Badge>
+              )}
+              {contact && <ConfidenceBadge confidence={contact.confidence} />}
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              <span className="flex items-center gap-1">
+                <Building2 className="size-3.5" /> {app.company?.name ?? app.job?.company_name ?? 'Unknown company'}
+              </span>
+              <span>{channelDest}</span>
+              {contact?.name && (
+                <span>
+                  to {contact.name}
+                  {contact.role_title ? ` (${contact.role_title})` : ''}
+                </span>
+              )}
+              <span>drafted {formatRelative(app.created_at)}</span>
+            </div>
+            {contact?.confidence === 'inferred' && (
+              <p className="mt-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-700">
+                This address was inferred from a name + common email pattern and has not been confirmed. Verify
+                before sending.
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={() => setEditing((v) => !v)}>
+              {editing ? <X className="size-4" /> : <Pencil className="size-4" />}
+              {editing ? 'Cancel' : 'Edit'}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={onDiscard}>
+              <Trash2 className="size-4" /> Discard
+            </Button>
+            <Button size="sm" onClick={onApprove}>
+              <Check className="size-4" /> Approve & send
+            </Button>
+          </div>
+        </div>
+
+        {editing ? (
+          <div className="mt-4 space-y-3 border-t pt-4">
+            {app.channel === 'email' && (
+              <div className="space-y-1.5">
+                <Label>Subject</Label>
+                <Input value={subject} onChange={(e) => setSubject(e.target.value)} />
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label>Message</Label>
+              <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={8} className="font-mono text-xs" />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setEditing(false)}>
+                Cancel
+              </Button>
+              <Button size="sm" onClick={saveEdit} disabled={saving}>
+                {saving && <Loader2 className="size-4 animate-spin" />}
+                <Save className="size-4" /> Save
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {app.channel === 'email' && app.draft_subject && (
+              <p className="mt-3 text-sm font-medium">Subject: {app.draft_subject}</p>
+            )}
+            <p className="mt-1 whitespace-pre-wrap rounded-md bg-muted/50 p-3 text-sm">{app.draft_body}</p>
+          </>
+        )}
+
+        <p className="mt-3 flex items-center gap-1 text-xs text-muted-foreground">
+          <ExternalLink className="size-3" />
+          Approve & send opens {app.channel === 'email' ? 'your mail app' : 'WhatsApp'} with this message
+          pre-filled. You complete the final send.
+        </p>
+      </CardContent>
+    </Card>
+  )
+}

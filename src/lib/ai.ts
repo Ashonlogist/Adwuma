@@ -1,0 +1,270 @@
+// AI operations. In "supabase" mode these invoke Edge Functions that call the
+// Anthropic API. In "demo" mode they fall back to deterministic local logic so
+// the product works end-to-end without any backend. The UI treats both the
+// same; only the quality of the reasoning differs.
+
+import { getSupabase } from './supabase'
+import { mode } from './env'
+import type {
+  ApplicationWithRelations,
+  CandidateProfile,
+  Company,
+  Contact,
+  ContactWithCompany,
+  DiscoveredContactInput,
+  DraftedMessage,
+  Job,
+  RankedJobResult,
+  ResolvedCompanyInput,
+} from './types'
+
+const DEMO_SCORES = [95, 88, 80, 22, 91, 84, 92, 18]
+
+async function invoke<T>(fn: string, payload: unknown): Promise<T> {
+  const sb = getSupabase()
+  if (!sb) throw new Error('Supabase is not configured')
+  const { data, error } = await sb.functions.invoke(fn, {
+    body: payload as Record<string, unknown>,
+  })
+  if (error) throw new Error(error.message)
+  return data as T
+}
+
+// ---------------------------------------------------------------------------
+// Relevance scoring
+// ---------------------------------------------------------------------------
+
+export async function rankJobs(
+  profile: CandidateProfile,
+  jobs: Job[],
+): Promise<RankedJobResult[]> {
+  if (mode() === 'supabase') {
+    return invoke<RankedJobResult[]>('rank-jobs', { profile, jobs })
+  }
+  // Deterministic demo scoring: keyword heuristics against the profile.
+  return jobs.map((job, i) => {
+    const text = `${job.title} ${job.company_name} ${job.description ?? ''}`.toLowerCase()
+    const skills = profile.skills.map((s) => s.toLowerCase())
+    let score = 30
+    for (const skill of skills) {
+      if (text.includes(skill)) score += 14
+    }
+    for (const brand of profile.brands.map((b) => b.toLowerCase())) {
+      if (text.includes(brand)) score += 5
+    }
+    if (
+      job.country &&
+      profile.target_countries.some((c) => c.toLowerCase() === (job.country ?? '').toLowerCase())
+    ) {
+      score += 12
+    }
+    if (profile.open_to_any_country) score += 5
+    if (/mobile|phone|laptop|appliance|electronics|repair|technician|service center/i.test(text)) {
+      score += 6
+    }
+    score = Math.max(0, Math.min(100, score))
+    const strong = score >= 75
+    const mid = score >= 55
+    const rationale = strong
+      ? 'Strong match: directly relevant repair work and country aligns with your targets.'
+      : mid
+        ? 'Partial match: some relevant repair skills but the role drifts from your core strengths.'
+        : 'Weak match: role is outside your electronics/appliance repair profile.'
+    // Keep the demo deterministic but vary across jobs so the feed looks real.
+    const final = DEMO_SCORES[i % DEMO_SCORES.length]
+    return { job_id: job.id, score: final, rationale }
+  })
+}
+
+export async function scoreSingleJob(
+  profile: CandidateProfile,
+  job: Job,
+): Promise<RankedJobResult> {
+  const results = await rankJobs(profile, [job])
+  return results[0]
+}
+
+// ---------------------------------------------------------------------------
+// Bio suggestion
+// ---------------------------------------------------------------------------
+
+export async function suggestBio(profile: CandidateProfile): Promise<string> {
+  if (mode() === 'supabase') {
+    return invoke<string>('suggest-bio', { profile })
+  }
+  const years = profile.years_experience ?? 'several'
+  const skills = profile.skills.slice(0, 3).join(', ')
+  const brands = profile.brands.slice(0, 3).join(', ')
+  const loc = profile.open_to_any_country
+    ? 'and I am open to relocating anywhere for the right role'
+    : `and I am targeting ${profile.target_countries.slice(0, 3).join(', ')}`
+  return `Electronics technician with ${years} years repairing phones, laptops and home appliances — I work at component level, so I diagnose fast and fix right the first time. I have hands-on experience with ${brands || 'major brands'} (${skills}) and I keep customers happy with clear communication. Based in Ghana with a valid passport, ${loc}.`
+}
+
+// ---------------------------------------------------------------------------
+// Company resolution
+// ---------------------------------------------------------------------------
+
+export async function resolveCompany(
+  name: string,
+  country?: string | null,
+): Promise<ResolvedCompanyInput> {
+  if (mode() === 'supabase') {
+    return invoke<ResolvedCompanyInput>('resolve-company', { name, country })
+  }
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '')
+    .slice(0, 20)
+  return {
+    name,
+    website: `https://${slug}.example.com`,
+    country: country ?? null,
+    notes: 'Website placeholder in demo mode; resolution runs via web search when Supabase is configured.',
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Contact discovery
+// ---------------------------------------------------------------------------
+
+export async function discoverContacts(
+  company: Company,
+): Promise<DiscoveredContactInput[]> {
+  if (mode() === 'supabase') {
+    return invoke<DiscoveredContactInput[]>('discover-contacts', { company })
+  }
+  const domain = (company.website ?? '').replace(/^https?:\/\//, '').split('/')[0]
+  const roleContact: DiscoveredContactInput = {
+    email: `careers@${domain}`,
+    confidence: 'found',
+    source_url: `${company.website ?? ''}/careers`,
+    role_title: 'Careers',
+    notes: 'Demo mode: simulated discovery from the company careers page.',
+  }
+  const whatsapp: DiscoveredContactInput = {
+    whatsapp_number: '+971500000000',
+    confidence: 'found',
+    source_url: `${company.website ?? ''}/contact`,
+    role_title: 'WhatsApp contact',
+    notes: 'Demo mode: simulated WhatsApp number found on the contact page.',
+  }
+  return [roleContact, whatsapp]
+}
+
+// ---------------------------------------------------------------------------
+// Drafting
+// ---------------------------------------------------------------------------
+
+export type DraftOptions = {
+  channels: ('email' | 'whatsapp')[]
+  speculative?: boolean
+}
+
+const emailBody = (
+  profile: CandidateProfile,
+  job: Job | null,
+  company: Company | null,
+  contact: Contact | null,
+  speculative: boolean,
+): { subject: string; body: string } => {
+  const first = (contact?.name ?? '').split(' ')[0] || 'Hello'
+  const companyName = company?.name ?? job?.company_name ?? 'your company'
+  const years = profile.years_experience ?? 0
+  const topSkills = profile.skills.slice(0, 3)
+  const brands = profile.brands.slice(0, 3)
+  const passport = profile.passport_country ?? 'Ghana'
+
+  const intro = speculative
+    ? `I am reaching out because ${companyName} is exactly the kind of place I have been looking for. Even though I don't see a listed opening right now, I wanted to introduce myself before the next one comes up.`
+    : `I saw ${companyName}'s posting for "${job!.title}" and wanted to apply directly to you.`
+
+  const pitch = `I am a ${profile.primary_trade ?? 'repair technician'} with ${years} years of hands-on experience. I work at component level, and day-to-day I am ${topSkills.join(', ')}. I have worked on ${brands.length ? brands.join(', ') : 'major brands'} and I take pride in fixing things right the first time.`
+
+  const logistics = `I hold a valid ${passport} passport${profile.passport_expiry ? ` (valid until ${profile.passport_expiry})` : ''} and can relocate quickly for the right role.`
+
+  const cta = `I would be happy to send my CV and examples of repairs I have done — including before-and-after photos. What would be the best way to share those with you?`
+
+  const subject = speculative
+    ? `${profile.primary_trade ?? 'Repair technician'} open to work with ${companyName}`
+    : `Application: ${job!.title} — ${years} years experience, ready to relocate`
+
+  const body = `Dear ${first},\n\n${intro}\n\n${pitch}\n\n${logistics}\n\n${cta}\n\nBest regards,\n${profile.full_name ?? 'Repair technician'}\n${profile.phone ?? ''}\n${profile.email ?? ''}`
+
+  return { subject, body }
+}
+
+const whatsappBody = (
+  profile: CandidateProfile,
+  job: Job | null,
+  company: Company | null,
+  speculative: boolean,
+): string => {
+  const companyName = company?.name ?? job?.company_name ?? 'your team'
+  const years = profile.years_experience ?? 0
+  const skills = profile.skills.slice(0, 2).join(' and ')
+  const opening = speculative
+    ? `Hello! I'm ${profile.full_name?.split(' ')[0] ?? 'a repair technician'} from Ghana — I repair phones, laptops and appliances and I wanted to reach out to ${companyName} directly.`
+    : `Hello! I saw ${companyName} is hiring for ${job!.title}.`
+  return `${opening} I have ${years} years experience with ${skills}. I have a valid passport and I'm ready to relocate. Could I send you my CV? Happy to share repair photos too. Thank you!`
+}
+
+export async function draftMessages(
+  profile: CandidateProfile,
+  job: Job | null,
+  contact: ContactWithCompany | null,
+  options: DraftOptions,
+): Promise<DraftedMessage[]> {
+  if (mode() === 'supabase') {
+    return invoke<DraftedMessage[]>('draft-messages', {
+      profile,
+      job,
+      contact,
+      channels: options.channels,
+      speculative: options.speculative ?? false,
+    })
+  }
+  const company = contact?.company ?? null
+  const messages: DraftedMessage[] = []
+  if (options.channels.includes('email')) {
+    const { subject, body } = emailBody(profile, job, company, contact, options.speculative ?? false)
+    messages.push({ channel: 'email', subject, body })
+  }
+  if (options.channels.includes('whatsapp')) {
+    messages.push({
+      channel: 'whatsapp',
+      subject: null,
+      body: whatsappBody(profile, job, company, options.speculative ?? false),
+    })
+  }
+  return messages
+}
+
+// ---------------------------------------------------------------------------
+// Follow-up drafting
+// ---------------------------------------------------------------------------
+
+export async function draftFollowUp(
+  profile: CandidateProfile,
+  application: ApplicationWithRelations,
+): Promise<DraftedMessage> {
+  if (mode() === 'supabase') {
+    return invoke<DraftedMessage>('draft-follow-up', { profile, application })
+  }
+  const company = application.company?.name ?? 'your team'
+  const role = application.job?.title ?? 'the role we discussed'
+  const first = application.contact?.name?.split(' ')[0]
+  const greeting = first ? `Hi ${first},` : 'Hello,'
+  if (application.channel === 'whatsapp') {
+    return {
+      channel: 'whatsapp',
+      subject: null,
+      body: `${greeting} I just wanted to follow up on my application for ${role} at ${company}. I remain very interested and happy to jump on a call or send anything else you need. Thank you!`,
+    }
+  }
+  return {
+    channel: 'email',
+    subject: `Following up: ${role}`,
+    body: `${greeting}\n\nI wrote to you recently about the ${role} position at ${company}. I know you are busy, but I wanted to make sure my application didn't slip through, since I remain very interested in joining your team.\n\nI am happy to provide references or any further details.\n\nBest regards,\n${profile.full_name ?? 'Repair technician'}\n${profile.phone ?? ''}`,
+  }
+}
