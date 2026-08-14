@@ -273,12 +273,12 @@ export function JobDraftPage() {
         doneLabel="Company resolved"
       >
         {companyStage === 'pending' && (
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-muted-foreground">
               No company record yet — Adwuma Wura will create one and search for the official website so contact
               discovery has a real target.
             </p>
-            <Button onClick={resolveCompany}>
+            <Button className="w-full sm:w-auto" onClick={resolveCompany}>
               <Globe className="size-4" /> Resolve company
             </Button>
           </div>
@@ -314,12 +314,12 @@ export function JobDraftPage() {
         doneLabel={contacts.length ? `${contacts.length} channel(s) found` : 'Contact found'}
       >
         {discoveryStage === 'idle' && (
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-muted-foreground">
               Fetch the company's careers/contact page (politely) and extract email, WhatsApp, SMS, phone and
               LinkedIn/Facebook/Instagram channels. Inferred addresses are always flagged as unverified.
             </p>
-            <Button onClick={discover}>
+            <Button className="w-full sm:w-auto" onClick={discover}>
               <RefreshCw className="size-4" /> Discover contacts
             </Button>
           </div>
@@ -395,7 +395,7 @@ export function JobDraftPage() {
       <StepCard step={3} title="Pick a channel and draft" done={stage === 'reviewing'} doneLabel="Drafted">
         {stage === 'draft' && (
           <div className="space-y-4">
-            <div className="flex flex-wrap gap-2">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               <ChannelToggle
                 active={channels.includes('email')}
                 onClick={() => toggleChannel('email')}
@@ -447,7 +447,7 @@ export function JobDraftPage() {
               />
             </div>
             {!selectedContact && <p className="text-sm text-muted-foreground">Select a contact above to enable channels.</p>}
-            <Button onClick={generateDrafts} disabled={!canDraft}>
+            <Button className="w-full sm:w-auto" onClick={generateDrafts} disabled={!canDraft}>
               <Sparkles className="size-4" /> Generate draft
             </Button>
           </div>
@@ -465,15 +465,15 @@ export function JobDraftPage() {
                 onBody={(b) => setDrafts((ds) => ds.map((x, idx) => (idx === i ? { ...x, body: b } : x)))}
               />
             ))}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+            <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm text-muted-foreground">
                 Saving adds these to the Review & Send queue. Sending stays fully manual — one human click per message.
               </p>
               <div className="flex gap-2">
-                <Button variant="outline" onClick={() => setStage('draft')}>
+                <Button className="flex-1 sm:flex-none" variant="outline" onClick={() => setStage('draft')}>
                   Back
                 </Button>
-                <Button onClick={saveToQueue} disabled={saving}>
+                <Button className="flex-1 sm:flex-none" onClick={saveToQueue} disabled={saving}>
                   {saving && <Loader2 className="size-4 animate-spin" />}
                   Save to queue
                 </Button>
@@ -507,9 +507,9 @@ function StepCard({
 }) {
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
         <CardTitle className="flex items-center gap-3 text-base">
-          <span className="flex size-6 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
             {done ? <Check className="size-3.5" /> : step}
           </span>
           {title}
@@ -545,7 +545,7 @@ function ChannelToggle({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`flex min-w-44 items-center gap-2 rounded-lg border p-3 text-left transition-colors ${
+      className={`flex w-full items-center gap-2 rounded-lg border p-3 text-left transition-colors ${
         active ? 'border-primary bg-primary/5' : ''
       } ${disabled ? 'cursor-not-allowed opacity-50' : 'hover:border-primary/60'}`}
     >

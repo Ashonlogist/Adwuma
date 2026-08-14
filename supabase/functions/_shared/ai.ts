@@ -36,29 +36,31 @@ async function callAnthropic(opts: {
   maxTokens?: number
 }, key: string): Promise<string> {
   const model = Deno.env.get('CLAUDE_MODEL') ?? 'claude-sonnet-4-5'
-  const res = await fetch(ANTHROPIC_URL, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-api-key': key,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: opts.maxTokens ?? 2048,
-      system: opts.system,
-      messages: [{ role: 'user', content: opts.prompt }],
-    }),
+  const text = await retryOnQuota(async () => {
+    const res = await fetch(ANTHROPIC_URL, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: opts.maxTokens ?? 2048,
+        system: opts.system,
+        messages: [{ role: 'user', content: opts.prompt }],
+      }),
+    })
+    if (!res.ok) {
+      const body = await res.text()
+      throw new Error(`Anthropic ${res.status}: ${body.slice(0, 300)}`)
+    }
+    const data = await res.json()
+    return data.content
+      ?.filter((b: { type: string }) => b.type === 'text')
+      .map((b: { text: string }) => b.text)
+      .join('\n')
   })
-  if (!res.ok) {
-    const body = await res.text()
-    throw new Error(`Anthropic ${res.status}: ${body.slice(0, 300)}`)
-  }
-  const data = await res.json()
-  const text = data.content
-    ?.filter((b: { type: string }) => b.type === 'text')
-    .map((b: { text: string }) => b.text)
-    .join('\n')
   if (opts.json) return stripJson(text ?? '')
   return text ?? ''
 }
@@ -70,31 +72,53 @@ async function callGemini(opts: {
   maxTokens?: number
 }, key: string): Promise<string> {
   const model = Deno.env.get('GEMINI_MODEL') ?? 'gemini-2.5-flash'
-  const res = await fetch(
-    `${GEMINI_URL}/${model}:generateContent?key=${key}`,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: opts.system }] },
-        contents: [{ role: 'user', parts: [{ text: opts.prompt }] }],
-        generationConfig: {
-          maxOutputTokens: opts.maxTokens ?? 2048,
-          ...(opts.json ? { responseMimeType: 'application/json' } : {}),
-        },
-      }),
-    },
-  )
-  if (!res.ok) {
-    const body = await res.text()
-    throw new Error(`Gemini ${res.status}: ${body.slice(0, 300)}`)
-  }
-  const data = await res.json()
-  const text = data.candidates?.[0]?.content?.parts
-    ?.map((p: { text?: string }) => p.text ?? '')
-    .join('\n')
+  const text = await retryOnQuota(async () => {
+    const res = await fetch(
+      `${GEMINI_URL}/${model}:generateContent?key=${key}`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: opts.system }] },
+          contents: [{ role: 'user', parts: [{ text: opts.prompt }] }],
+          generationConfig: {
+            maxOutputTokens: opts.maxTokens ?? 2048,
+            ...(opts.json ? { responseMimeType: 'application/json' } : {}),
+          },
+        }),
+      },
+    )
+    if (!res.ok) {
+      const body = await res.text()
+      throw new Error(`Gemini ${res.status}: ${body.slice(0, 300)}`)
+    }
+    const data = await res.json()
+    return data.candidates?.[0]?.content?.parts
+      ?.map((p: { text?: string }) => p.text ?? '')
+      .join('\n')
+  })
   if (opts.json) return stripJson(text ?? '')
   return text ?? ''
+}
+
+/**
+ * Free tiers throttle with HTTP 429. Instead of failing a whole batch run, wait
+ * with exponential backoff and retry a few times so a run can ride out a burst.
+ */
+async function retryOnQuota<T>(fn: () => Promise<T>): Promise<T> {
+  const delays = [2_000, 4_000, 8_000, 15_000]
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn()
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (attempt >= delays.length || !/429|quota|rate.?limit|Resource has been exhausted/i.test(msg)) {
+        throw err
+      }
+      console.warn(`AI quota hit, retrying in ${delays[attempt]}ms: ${msg.slice(0, 120)}`)
+      await sleep(delays[attempt])
+    }
+  }
 }
 
 /**
