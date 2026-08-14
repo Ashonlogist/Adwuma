@@ -1,13 +1,16 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   BarChart3,
+  BadgeCheck,
   Briefcase,
   ClipboardList,
+  Heart,
   Inbox,
   Settings,
   Target,
   User,
   Wrench,
+  X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
@@ -16,7 +19,7 @@ import { useAppState } from '@/hooks/use-app-state'
 import { useMonetization } from '@/hooks/use-monetization'
 import { SponsoredAd } from '@/components/sponsored-ad'
 import { SubscribePanel } from '@/components/subscribe-panel'
-import { BadgeCheck, X } from 'lucide-react'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { useEffect, useState } from 'react'
 import * as db from '@/lib/db'
 import type { Ad } from '@/lib/types'
@@ -122,36 +125,56 @@ export function AppShell() {
                 </button>
               </div>
             </div>
+            <div className="mt-2 flex items-center justify-between px-1">
+              <ThemeToggle />
+              <span className="text-[11px] text-muted-foreground">v1 · Adwuma Wura</span>
+            </div>
           </div>
         </aside>
 
         <main className="flex-1 lg:pl-64">
-          <div className="mx-auto w-full max-w-6xl px-4 pb-24 pt-6 sm:px-6 lg:pb-10">
+          <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-card/90 px-4 backdrop-blur lg:hidden">
+            <Link to="/dashboard" className="flex items-center gap-2">
+              <div className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
+                <Wrench className="size-4" />
+              </div>
+              <span className="text-sm font-semibold">Adwuma Wura</span>
+            </Link>
+            <ThemeToggle />
+          </header>
+          <div className="mx-auto w-full max-w-6xl px-4 pb-24 pt-4 sm:px-6 lg:pb-10 lg:pt-6">
             {mode === 'donation' && !isSupporting && !dismissedSupport && (
-              <div className="mb-4 flex items-start justify-between gap-3 rounded-lg border bg-card p-3 shadow-sm">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">Adwuma Wura is free — but every month costs real money to run.</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    Support it with GHS 5/month (MoMo or card), completely optional.
-                  </p>
+              <div className="mb-4 rounded-xl border bg-card p-4 shadow-sm sm:flex sm:items-center sm:gap-4">
+                <div className="flex items-start gap-3 sm:items-center">
+                  <div className="hidden size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary sm:flex">
+                    <Heart className="size-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">Adwuma Wura is free — but every month costs real money to run.</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Support it with GHS 5/month (MoMo or card), completely optional.
+                    </p>
+                  </div>
                 </div>
-                <button
-                  onClick={() =>
-                    void support().catch((err) => {
-                      toast.error(err instanceof Error ? err.message : 'Could not start checkout')
-                    })
-                  }
-                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-                >
-                  <BadgeCheck className="size-3.5" /> Support Adwuma Wura
-                </button>
-                <button
-                  onClick={() => setDismissedSupport(true)}
-                  className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted"
-                  aria-label="Dismiss"
-                >
-                  <X className="size-4" />
-                </button>
+                <div className="mt-3 flex items-center gap-2 sm:mt-0">
+                  <button
+                    onClick={() =>
+                      void support().catch((err) => {
+                        toast.error(err instanceof Error ? err.message : 'Could not start checkout')
+                      })
+                    }
+                    className="inline-flex h-9 w-full flex-1 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 sm:w-auto sm:flex-none"
+                  >
+                    <Heart className="size-3.5" /> Support Adwuma Wura
+                  </button>
+                  <button
+                    onClick={() => setDismissedSupport(true)}
+                    className="shrink-0 rounded-md p-2 text-muted-foreground hover:bg-muted"
+                    aria-label="Dismiss"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
               </div>
             )}
             <Outlet />
@@ -159,24 +182,37 @@ export function AppShell() {
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t bg-card lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden">
         <div className="grid grid-cols-5">
           {NAV_ITEMS.filter((n) => !['Target Companies', 'Settings', 'My Profile'].includes(n.label)).map(
             ({ to, label, icon: Icon }) => (
-              <Link
+              <NavLink
                 key={to}
                 to={to}
-                className="flex flex-col items-center gap-0.5 py-2 text-[10px] text-muted-foreground"
+                className={({ isActive }) =>
+                  cn(
+                    'flex flex-col items-center gap-0.5 py-2 text-[10px]',
+                    isActive ? 'text-primary' : 'text-muted-foreground',
+                  )
+                }
               >
                 <Icon className="size-5" />
                 {label}
-              </Link>
+              </NavLink>
             ),
           )}
-          <Link to="/settings" className="flex flex-col items-center gap-0.5 py-2 text-[10px] text-muted-foreground">
+          <NavLink
+            to="/settings"
+            className={({ isActive }) =>
+              cn(
+                'flex flex-col items-center gap-0.5 py-2 text-[10px]',
+                isActive ? 'text-primary' : 'text-muted-foreground',
+              )
+            }
+          >
             <Settings className="size-5" />
             More
-          </Link>
+          </NavLink>
         </div>
       </nav>
     </div>

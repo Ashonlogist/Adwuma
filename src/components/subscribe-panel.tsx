@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { BadgeCheck, Heart, Loader2, Smartphone, CreditCard } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { useMonetization, TRIAL_DAYS } from '@/hooks/use-monetization'
 
 const BENEFITS = [
@@ -87,12 +88,12 @@ export function SubscribePanel({ variant = 'card' }: { variant?: 'card' | 'paywa
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Button onClick={() => void subscribe()} disabled={busy}>
+            <Button className="w-full sm:w-auto" onClick={() => void subscribe()} disabled={busy}>
               {busy && <Loader2 className="size-4 animate-spin" />}
               <Heart className="size-4" />
               {voluntary ? 'Support Adwuma Wura — GHS 5/mo' : trialActive ? 'Continue with Premium' : 'Subscribe — GHS 5/mo'}
             </Button>
-            {!voluntary && <span className="text-xs text-muted-foreground">Cancel anytime. MoMo or card.</span>}
+            {!voluntary && <span className="w-full text-xs text-muted-foreground sm:w-auto">Cancel anytime. MoMo or card.</span>}
           </div>
         </>
       )}
@@ -108,7 +109,10 @@ export function SubscribePanel({ variant = 'card' }: { variant?: 'card' | 'paywa
 
   if (variant === 'paywall') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background p-4">
+      <div className="relative flex min-h-screen items-center justify-center bg-background p-4">
+        <div className="absolute right-4 top-4">
+          <ThemeToggle />
+        </div>
         <Card className="w-full max-w-md">
           <CardContent className="pt-6">
             <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">

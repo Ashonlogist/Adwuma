@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAuth } from '@/hooks/use-auth'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { isSupabaseConfigured } from '@/lib/env'
 import { toast } from 'sonner'
 
@@ -21,7 +22,10 @@ export function AuthPage() {
 
   if (isDemo || !isSupabaseConfigured()) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background p-4">
+      <div className="relative flex min-h-screen items-center justify-center bg-background p-4">
+        <div className="absolute right-4 top-4">
+          <ThemeToggle />
+        </div>
         <Card className="w-full max-w-sm">
           <CardHeader className="items-center text-center">
             <div className="mb-2 flex size-10 items-center justify-center rounded-md bg-primary text-primary-foreground">
@@ -61,7 +65,10 @@ export function AuthPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4">
+    <div className="relative flex min-h-screen items-center justify-center bg-background p-4">
+      <div className="absolute right-4 top-4">
+        <ThemeToggle />
+      </div>
       <Card className="w-full max-w-sm">
         <CardHeader className="items-center text-center">
           <div className="mb-2 flex size-10 items-center justify-center rounded-md bg-primary text-primary-foreground">
