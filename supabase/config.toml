@@ -46,6 +46,13 @@ verify_jwt = true
 [functions.search-jobs]
 verify_jwt = true
 
+[functions.paystack-subscribe]
+verify_jwt = true
+
+# Paystack POSTs here; we verify the signature inside the function.
+[functions.paystack-webhook]
+verify_jwt = false
+
 # Scheduled ingestion: authenticated as the service role / cron secret,
 # guarded inside the function itself.
 [functions.ingest-adzuna]

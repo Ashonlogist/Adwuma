@@ -184,4 +184,17 @@ await db.deleteAd(createdAd.id)
 assert.equal((await db.listAds('sidebar')).some((a) => a.id === createdAd.id), false, 'ad deleted')
 console.log('✓ ads saved, updated, deleted')
 
+// 13. Monetization — default donation mode; subscription gated in demo
+const siteConfig = await db.getSiteConfig()
+assert.equal(siteConfig.monetization_mode, 'donation', 'defaults to donation mode')
+assert.equal(await db.mySubscription(), null, 'no subscription in demo')
+let subscribeThrew = false
+try {
+  await db.startSubscription()
+} catch {
+  subscribeThrew = true
+}
+assert.equal(subscribeThrew, true, 'subscriptions unavailable in demo mode')
+console.log('✓ monetization config + demo gating')
+
 console.log('\nAll smoke tests passed.')

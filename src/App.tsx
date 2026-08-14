@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from '@/hooks/use-auth'
 import { AppStateProvider, useAppState } from '@/hooks/use-app-state'
+import { MonetizationProvider } from '@/hooks/use-monetization'
 import { AppShell } from '@/components/layout/app-shell'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -62,30 +63,32 @@ export default function App() {
     <TooltipProvider>
       <AuthProvider>
         <AppStateProvider>
-          <Suspense fallback={<PageLoader />}>
-            <Routes>
-              <Route path="/auth" element={<AuthPage />} />
-              <Route
-                element={
-                  <RequireAuth>
-                    <AppShell />
-                  </RequireAuth>
-                }
-              >
-                <Route path="/" element={<RootRedirect />} />
-                <Route path="/dashboard" element={<DashboardPage />} />
-                <Route path="/jobs" element={<JobsPage />} />
-                <Route path="/jobs/:jobId/draft" element={<JobDraftPage />} />
-                <Route path="/queue" element={<QueuePage />} />
-                <Route path="/applications" element={<ApplicationsPage />} />
-                <Route path="/targets" element={<TargetsPage />} />
-                <Route path="/profile" element={<ProfilePage />} />
-                <Route path="/settings" element={<SettingsPage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Route>
-            </Routes>
-          </Suspense>
-          <Toaster position="top-right" />
+          <MonetizationProvider>
+            <Suspense fallback={<PageLoader />}>
+              <Routes>
+                <Route path="/auth" element={<AuthPage />} />
+                <Route
+                  element={
+                    <RequireAuth>
+                      <AppShell />
+                    </RequireAuth>
+                  }
+                >
+                  <Route path="/" element={<RootRedirect />} />
+                  <Route path="/dashboard" element={<DashboardPage />} />
+                  <Route path="/jobs" element={<JobsPage />} />
+                  <Route path="/jobs/:jobId/draft" element={<JobDraftPage />} />
+                  <Route path="/queue" element={<QueuePage />} />
+                  <Route path="/applications" element={<ApplicationsPage />} />
+                  <Route path="/targets" element={<TargetsPage />} />
+                  <Route path="/profile" element={<ProfilePage />} />
+                  <Route path="/settings" element={<SettingsPage />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Route>
+              </Routes>
+            </Suspense>
+            <Toaster position="top-right" />
+          </MonetizationProvider>
         </AppStateProvider>
       </AuthProvider>
     </TooltipProvider>

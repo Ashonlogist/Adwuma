@@ -17,6 +17,7 @@ import { demoOwnerId } from '@/lib/mock-data'
 type AuthContextValue = {
   userId: string | null
   email: string | null
+  createdAt: string | null
   loading: boolean
   isDemo: boolean
   signIn: (email: string, password: string) => Promise<void>
@@ -30,6 +31,7 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [userId, setUserId] = useState<string | null>(null)
   const [email, setEmail] = useState<string | null>(null)
+  const [createdAt, setCreatedAt] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const isDemo = mode() === 'demo'
 
@@ -41,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (active) {
           setUserId(demoOwnerId)
           setEmail('demo@adwuma.local')
+          setCreatedAt(new Date().toISOString())
           setLoading(false)
         }
         return
@@ -49,12 +52,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (active) {
         setUserId(data.session?.user.id ?? null)
         setEmail(data.session?.user.email ?? null)
+        setCreatedAt(data.session?.user.created_at ?? null)
         setLoading(false)
       }
       const { data: sub } = sb.auth.onAuthStateChange((_event, session) => {
         if (active) {
           setUserId(session?.user.id ?? null)
           setEmail(session?.user.email ?? null)
+          setCreatedAt(session?.user.created_at ?? null)
         }
       })
       return () => {
@@ -84,12 +89,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (sb) await sb.auth.signOut()
     setUserId(null)
     setEmail(null)
+    setCreatedAt(null)
   }, [])
 
   const value = useMemo(
     () => ({
       userId,
       email,
+      createdAt,
       loading,
       isDemo,
       signIn,
@@ -100,7 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         window.location.reload()
       },
     }),
-    [userId, email, loading, isDemo, signIn, signUp, signOut],
+    [userId, email, createdAt, loading, isDemo, signIn, signUp, signOut],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

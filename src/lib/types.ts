@@ -207,6 +207,28 @@ export type AdInput = {
   ends_at: string | null
 }
 
+export type MonetizationMode = 'free' | 'donation' | 'freemium' | 'paywall'
+
+export type SiteConfig = {
+  id: boolean
+  monetization_mode: MonetizationMode
+  updated_at: string
+}
+
+export type Subscription = {
+  id: string
+  user_id: string
+  provider_email: string | null
+  status: 'active' | 'canceled' | 'expired'
+  provider: string
+  plan: string
+  provider_customer_code: string | null
+  provider_subscription_code: string | null
+  started_at: string | null
+  renews_at: string | null
+  created_at: string
+}
+
 // ---------------- API / AI payloads ----------------
 
 export type RankedJobResult = {

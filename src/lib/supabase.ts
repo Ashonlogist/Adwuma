@@ -8,6 +8,8 @@ import type {
   Company,
   Contact,
   Job,
+  SiteConfig,
+  Subscription,
   TargetCompany,
 } from './types'
 
@@ -32,6 +34,8 @@ export type Database = {
       app_config: Table<AppConfig>
       ads: Table<Ad>
       admins: Table<{ user_id: string; created_at: string }>
+      site_config: Table<SiteConfig>
+      subscriptions: Table<Subscription>
     }
     Views: Record<string, never>
     Functions: Record<string, never>

@@ -38,6 +38,9 @@ import type {
   Job,
   JobCandidate,
   JobWithCompany,
+  MonetizationMode,
+  SiteConfig,
+  Subscription,
   TargetCompany,
   TargetCompanyWithCompany,
 } from './types'
@@ -1031,6 +1034,58 @@ export async function deleteAd(id: string): Promise<void> {
   const sb = getSupabase()!
   const { error } = await sb.from('ads').delete().eq('id', id)
   if (error) throw new Error(error.message)
+}
+
+// ---------------------------------------------------------------------------
+// Monetization (site-wide mode + subscriptions)
+// ---------------------------------------------------------------------------
+
+const DEFAULT_MODE: MonetizationMode = 'donation'
+
+export async function getSiteConfig(): Promise<SiteConfig> {
+  if (isDemo()) {
+    return { id: true, monetization_mode: 'donation', updated_at: '' }
+  }
+  const sb = getSupabase()!
+  const { data, error } = await sb.from('site_config').select('*').eq('id', true).maybeSingle()
+  if (error) throw new Error(error.message)
+  return (data as SiteConfig) ?? { id: true, monetization_mode: DEFAULT_MODE, updated_at: '' }
+}
+
+/** Admin only — flips the whole app's monetization model. RLS enforces this. */
+export async function setMonetizationMode(mode: MonetizationMode): Promise<void> {
+  if (isDemo()) return
+  const sb = getSupabase()!
+  const { error } = await sb
+    .from('site_config')
+    .update({ monetization_mode: mode, updated_at: new Date().toISOString() })
+    .eq('id', true)
+  if (error) throw new Error(error.message)
+}
+
+export async function mySubscription(): Promise<Subscription | null> {
+  if (isDemo()) return null
+  const owner = await ownerId()
+  const sb = getSupabase()!
+  const { data, error } = await sb
+    .from('subscriptions')
+    .select('*')
+    .eq('user_id', owner)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  return (data as Subscription) ?? null
+}
+
+/**
+ * Starts a Paystack checkout for the signed-in user (MoMo or card, GHS).
+ * Redirects the browser to Paystack's hosted authorization page.
+ */
+export async function startSubscription(): Promise<void> {
+  if (isDemo()) throw new Error('Subscriptions are not available in demo mode.')
+  const res = (await invokeFn('paystack-subscribe', {})) as { authorization_url?: string | null; already_active?: boolean; error?: string }
+  if (res.already_active) return
+  if (!res.authorization_url) throw new Error(res.error ?? 'Could not start checkout')
+  window.location.assign(res.authorization_url)
 }
 
 // ---------------------------------------------------------------------------

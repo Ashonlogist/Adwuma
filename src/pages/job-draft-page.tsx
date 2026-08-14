@@ -24,8 +24,10 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConfidenceBadge } from '@/components/confidence-badge'
+import { SubscribePanel } from '@/components/subscribe-panel'
 import { PageHeader } from '@/components/page-header'
 import { useAppState } from '@/hooks/use-app-state'
+import { useMonetization } from '@/hooks/use-monetization'
 import * as db from '@/lib/db'
 import * as ai from '@/lib/ai'
 import { formatSalary } from '@/lib/format'
@@ -42,6 +44,8 @@ export function JobDraftPage() {
   const { jobId } = useParams()
   const navigate = useNavigate()
   const { profile, refresh } = useAppState()
+  const { mode, isPremium } = useMonetization()
+  const premiumGated = mode === 'freemium' && !isPremium
 
   const [job, setJob] = useState<JobWithCompany | null>(null)
   const [companyStage, setCompanyStage] = useState<'pending' | 'resolving' | 'done' | 'error'>('pending')
@@ -222,6 +226,14 @@ export function JobDraftPage() {
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-32 w-full" />
         <Skeleton className="h-32 w-full" />
+      </div>
+    )
+  }
+
+  if (premiumGated) {
+    return (
+      <div className="mx-auto max-w-md">
+        <SubscribePanel variant="card" />
       </div>
     )
   }

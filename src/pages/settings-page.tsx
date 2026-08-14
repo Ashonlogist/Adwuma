@@ -12,9 +12,10 @@ import { Textarea } from '@/components/ui/textarea'
 import { PageHeader } from '@/components/page-header'
 import { useAppState } from '@/hooks/use-app-state'
 import { useAuth } from '@/hooks/use-auth'
+import { useMonetization } from '@/hooks/use-monetization'
 import * as db from '@/lib/db'
 import { isSupabaseConfigured } from '@/lib/env'
-import type { Ad, AdInput, RssFeedConfig, SourceConfig } from '@/lib/types'
+import type { Ad, AdInput, MonetizationMode, RssFeedConfig, SourceConfig } from '@/lib/types'
 
 const BLANK_AD: AdInput = {
   kind: 'sponsored',
@@ -31,6 +32,8 @@ const BLANK_AD: AdInput = {
 export function SettingsPage() {
   const { config, refresh } = useAppState()
   const { isDemo, resetDemo } = useAuth()
+  const { mode: siteMode, refresh: refreshMonetization } = useMonetization()
+  const [modeSel, setModeSel] = useState<MonetizationMode>(siteMode)
   const [threshold, setThreshold] = useState(50)
   const [sendMethod, setSendMethod] = useState<'mailto' | 'api'>('mailto')
   const [sources, setSources] = useState<SourceConfig[]>([])
@@ -57,6 +60,20 @@ export function SettingsPage() {
       alive = false
     }
   }, [])
+
+  useEffect(() => {
+    setModeSel(siteMode)
+  }, [siteMode])
+
+  async function saveMonetizationMode() {
+    try {
+      await db.setMonetizationMode(modeSel)
+      await refreshMonetization()
+      toast.success('Monetization mode updated.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not update mode')
+    }
+  }
 
   useEffect(() => {
     if (!config) return
@@ -365,11 +382,50 @@ export function SettingsPage() {
           <CardHeader>
             <CardTitle>Monetization</CardTitle>
             <CardDescription>
-              Sponsored slots you sell directly. They always carry an explicit "Sponsored" badge and never
-              look like a job or a recommendation. Admin-only: regular users just see the slots.
+              Choose the whole app's money model. Sponsored slots always carry an explicit "Sponsored" badge.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="rounded-lg border bg-muted/30 p-4">
+              <p className="text-sm font-medium">Monetization model</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                One button flips the entire app for every user. Changes apply immediately.
+              </p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {(
+                  [
+                    ['free', 'Totally free', 'Everything open, no prompts.'],
+                    ['donation', 'Donation', 'Everything free, voluntary GHS 5/mo support prompt.'],
+                    ['freemium', 'Freemium', 'Free + AI features gated behind GHS 5/mo (7-day trial).'],
+                    ['paywall', 'Full paywall', 'Entire app behind GHS 5/mo (7-day trial).'],
+                  ] as Array<[MonetizationMode, string, string]>
+                ).map(([value, label, hint]) => (
+                  <label
+                    key={value}
+                    className={`cursor-pointer rounded-lg border p-3 transition-colors ${
+                      modeSel === value ? 'border-primary bg-background' : 'hover:bg-background/60'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="monetization-mode"
+                      className="sr-only"
+                      checked={modeSel === value}
+                      onChange={() => setModeSel(value)}
+                    />
+                    <p className="text-sm font-medium">{label}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>
+                  </label>
+                ))}
+              </div>
+              <div className="mt-3 flex items-center gap-2">
+                <Button size="sm" onClick={() => void saveMonetizationMode()} disabled={modeSel === siteMode}>
+                  Apply model
+                </Button>
+                <span className="text-xs text-muted-foreground">Current: {siteMode}</span>
+              </div>
+            </div>
+
             <div className="space-y-3">
               {ads.length === 0 && (
                 <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">

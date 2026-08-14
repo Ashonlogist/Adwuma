@@ -7,6 +7,7 @@ import {
   Briefcase,
   Building2,
   Loader2,
+  Lock,
   MapPin,
   Plus,
   Search,
@@ -22,7 +23,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Slider } from '@/components/ui/slider'
 import { PageHeader } from '@/components/page-header'
 import { SponsoredAd } from '@/components/sponsored-ad'
+import { SubscribePanel } from '@/components/subscribe-panel'
 import { useAppState } from '@/hooks/use-app-state'
+import { useMonetization } from '@/hooks/use-monetization'
 import * as db from '@/lib/db'
 import * as ai from '@/lib/ai'
 import { formatSalary, formatRelative } from '@/lib/format'
@@ -36,6 +39,8 @@ function scoreColor(score: number) {
 
 export function JobsPage() {
   const { config, profile } = useAppState()
+  const { mode, isPremium } = useMonetization()
+  const premiumGated = mode === 'freemium' && !isPremium
   const navigate = useNavigate()
   const [jobs, setJobs] = useState<JobWithCompany[]>([])
   const [loading, setLoading] = useState(true)
@@ -126,14 +131,16 @@ export function JobsPage() {
         description="Relevant openings, scored against your profile. Filter, expand, then match a contact and draft outreach."
         actions={
           <div className="flex items-center gap-2">
-            <Dialog open={findOpen} onOpenChange={setFindOpen}>
-              <DialogTrigger asChild>
-                <Button variant="outline">
-                  <Search className="size-4" /> Find jobs
-                </Button>
-              </DialogTrigger>
-              <FindJobsDialog onAdded={() => void load()} />
-            </Dialog>
+            {!premiumGated && (
+              <Dialog open={findOpen} onOpenChange={setFindOpen}>
+                <DialogTrigger asChild>
+                  <Button variant="outline">
+                    <Search className="size-4" /> Find jobs
+                  </Button>
+                </DialogTrigger>
+                <FindJobsDialog onAdded={() => void load()} />
+              </Dialog>
+            )}
             <Dialog open={addOpen} onOpenChange={setAddOpen}>
               <DialogTrigger asChild>
                 <Button>
@@ -201,6 +208,12 @@ export function JobsPage() {
         </CardContent>
       </Card>
 
+      {premiumGated && (
+        <SubscribePanel
+          variant="card"
+        />
+      )}
+
       {loading ? (
         <div className="flex justify-center py-16 text-muted-foreground">
           <Loader2 className="size-6 animate-spin" />
@@ -220,6 +233,7 @@ export function JobsPage() {
                 key={job.id}
                 job={job}
                 scoring={Boolean(scoring[job.id])}
+                premiumGated={premiumGated}
                 onScore={() => scoreNow(job)}
                 onArchive={() => archive(job)}
                 onDraft={() => navigate(`/jobs/${job.id}/draft`)}
@@ -279,12 +293,14 @@ function EmptyState({
 function JobCard({
   job,
   scoring,
+  premiumGated,
   onScore,
   onArchive,
   onDraft,
 }: {
   job: JobWithCompany
   scoring: boolean
+  premiumGated: boolean
   onScore: () => void
   onArchive: () => void
   onDraft: () => void
@@ -324,12 +340,17 @@ function JobCard({
             </div>
           </div>
           <div className="flex gap-2">
-            {score == null && (
-              <Button variant="outline" size="sm" onClick={onScore} disabled={scoring}>
-                {scoring ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-                Score
-              </Button>
-            )}
+            {score == null &&
+              (premiumGated ? (
+                <Badge variant="outline" className="text-muted-foreground">
+                  <Lock className="mr-1 size-3" /> Premium
+                </Badge>
+              ) : (
+                <Button variant="outline" size="sm" onClick={onScore} disabled={scoring}>
+                  {scoring ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+                  Score
+                </Button>
+              ))}
             <Button size="sm" onClick={onDraft}>
               Match & draft <ArrowRight className="size-4" />
             </Button>

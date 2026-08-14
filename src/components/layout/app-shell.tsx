@@ -10,9 +10,13 @@ import {
   Wrench,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { toast } from 'sonner'
 import { useAuth } from '@/hooks/use-auth'
 import { useAppState } from '@/hooks/use-app-state'
+import { useMonetization } from '@/hooks/use-monetization'
 import { SponsoredAd } from '@/components/sponsored-ad'
+import { SubscribePanel } from '@/components/subscribe-panel'
+import { BadgeCheck, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import * as db from '@/lib/db'
 import type { Ad } from '@/lib/types'
@@ -30,9 +34,11 @@ const NAV_ITEMS = [
 export function AppShell() {
   const { isDemo, email, signOut, resetDemo } = useAuth()
   const { hasProfile } = useAppState()
+  const { mode, isPremium, isSupporting, loading: monetizationLoading, support } = useMonetization()
   const location = useLocation()
   const inAuth = location.pathname.startsWith('/auth')
   const [sidebarAds, setSidebarAds] = useState<Ad[]>([])
+  const [dismissedSupport, setDismissedSupport] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -48,6 +54,11 @@ export function AppShell() {
   }, [])
 
   if (inAuth) return <Outlet />
+
+  // Full paywall: nothing renders until premium.
+  if (mode === 'paywall' && !monetizationLoading && !isPremium) {
+    return <SubscribePanel variant="paywall" />
+  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -93,8 +104,15 @@ export function AppShell() {
             <div className="rounded-md bg-muted p-3 text-xs text-muted-foreground">
               <p className="truncate font-medium text-foreground">{email}</p>
               <div className="mt-1 flex items-center justify-between">
-                <span className="rounded-full bg-background px-2 py-0.5 text-[10px] uppercase tracking-wide">
-                  {isDemo ? 'demo mode' : 'live'}
+                <span className="inline-flex items-center gap-1">
+                  <span className="rounded-full bg-background px-2 py-0.5 text-[10px] uppercase tracking-wide">
+                    {isDemo ? 'demo mode' : 'live'}
+                  </span>
+                  {isSupporting && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-600">
+                      <BadgeCheck className="size-3" /> Supporter
+                    </span>
+                  )}
                 </span>
                 <button
                   onClick={isDemo ? resetDemo : () => void signOut()}
@@ -109,6 +127,33 @@ export function AppShell() {
 
         <main className="flex-1 lg:pl-64">
           <div className="mx-auto w-full max-w-6xl px-4 pb-24 pt-6 sm:px-6 lg:pb-10">
+            {mode === 'donation' && !isSupporting && !dismissedSupport && (
+              <div className="mb-4 flex items-start justify-between gap-3 rounded-lg border bg-card p-3 shadow-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">Adwuma is free — but every month costs real money to run.</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Support it with GHS 5/month (MoMo or card), completely optional.
+                  </p>
+                </div>
+                <button
+                  onClick={() =>
+                    void support().catch((err) => {
+                      toast.error(err instanceof Error ? err.message : 'Could not start checkout')
+                    })
+                  }
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                >
+                  <BadgeCheck className="size-3.5" /> Support Adwuma
+                </button>
+                <button
+                  onClick={() => setDismissedSupport(true)}
+                  className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted"
+                  aria-label="Dismiss"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+            )}
             <Outlet />
           </div>
         </main>
