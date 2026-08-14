@@ -216,8 +216,8 @@ export function AppShell() {
       </div>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden">
-        <div className="grid grid-cols-6">
-          {NAV_ITEMS.filter((n) => !['Target Companies', 'Settings'].includes(n.label)).map(
+        <div className="grid grid-cols-5">
+          {NAV_ITEMS.filter((n) => !['Target Companies', 'Settings', 'My Profile'].includes(n.label)).map(
             ({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
