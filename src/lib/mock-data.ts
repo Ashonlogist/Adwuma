@@ -574,7 +574,6 @@ export const demoAppConfig: AppConfig = {
 export const demoAds: Ad[] = [
   {
     id: '00000000-0000-0000-0000-000000000600',
-    owner_id: demoOwnerId,
     kind: 'sponsored',
     placement: 'feed',
     title: 'Micro-soldering certification courses',

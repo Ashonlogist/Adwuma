@@ -160,7 +160,8 @@ const rss = withFeed.sources.find((s) => s.type === 'rss')
 assert.equal((rss?.config.feeds as Array<{ url: string }> | undefined)?.[0]?.url, 'https://example.com/feed.xml')
 console.log('✓ rss feed config saved')
 
-// 12. Ads (monetization) — seeded slot visible, save/delete round-trips
+// 12. Ads (monetization) — admin-gated, site-wide; seeded slot visible
+assert.equal(await db.isAdmin(), true, 'demo owner is admin')
 const ads = await db.listAds('feed')
 assert.ok(ads.length > 0 && ads[0].kind === 'sponsored', 'seeded feed ad present')
 const createdAd = await db.saveAd({

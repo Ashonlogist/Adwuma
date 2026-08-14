@@ -961,16 +961,25 @@ export async function saveAppConfig(
 }
 
 // ---------------------------------------------------------------------------
-// Ads (monetization)
+// Ads (monetization, admin-managed, site-wide)
 // ---------------------------------------------------------------------------
 
+/** True in demo mode (the demo owner is the admin) and for admins in live. */
+export async function isAdmin(): Promise<boolean> {
+  if (isDemo()) return true
+  const sb = getSupabase()!
+  const { data: user } = await sb.auth.getUser()
+  if (!user.user) return false
+  const { data, error } = await sb.from('admins').select('user_id').eq('user_id', user.user.id).maybeSingle()
+  if (error) throw new Error(error.message)
+  return Boolean(data)
+}
+
 export async function listAds(placement?: AdPlacement): Promise<Ad[]> {
-  const owner = await ownerId()
   const now = new Date().toISOString()
   if (isDemo()) {
     return getDemo().ads.filter(
       (a) =>
-        a.owner_id === owner &&
         a.enabled &&
         (!a.starts_at || a.starts_at <= now) &&
         (!a.ends_at || a.ends_at >= now) &&
@@ -978,7 +987,7 @@ export async function listAds(placement?: AdPlacement): Promise<Ad[]> {
     )
   }
   const sb = getSupabase()!
-  let q = sb.from('ads').select('*').eq('owner_id', owner).eq('enabled', true)
+  let q = sb.from('ads').select('*').eq('enabled', true)
   if (placement) q = q.eq('placement', placement)
   const { data, error } = await q
   if (error) throw new Error(error.message)
@@ -988,7 +997,6 @@ export async function listAds(placement?: AdPlacement): Promise<Ad[]> {
 }
 
 export async function saveAd(input: AdInput, id?: string): Promise<Ad> {
-  const owner = await ownerId()
   const now = new Date().toISOString()
   if (isDemo()) {
     const data = getDemo()
@@ -997,34 +1005,23 @@ export async function saveAd(input: AdInput, id?: string): Promise<Ad> {
       if (existing) Object.assign(existing, input, { updated_at: now })
       return data.ads.find((a) => a.id === id)!
     }
-    const created: Ad = { id: uid(), owner_id: owner, ...input, created_at: now, updated_at: now }
+    const created: Ad = { id: uid(), ...input, created_at: now, updated_at: now }
     data.ads.push(created)
     persistDemo(data)
     return created
   }
   const sb = getSupabase()!
   if (id) {
-    const { data, error } = await sb
-      .from('ads')
-      .update({ ...input, owner_id: owner })
-      .eq('id', id)
-      .eq('owner_id', owner)
-      .select('*')
-      .single()
+    const { data, error } = await sb.from('ads').update(input).eq('id', id).select('*').single()
     if (error) throw new Error(error.message)
     return data as Ad
   }
-  const { data, error } = await sb
-    .from('ads')
-    .insert({ owner_id: owner, ...input })
-    .select('*')
-    .single()
+  const { data, error } = await sb.from('ads').insert(input).select('*').single()
   if (error) throw new Error(error.message)
   return data as Ad
 }
 
 export async function deleteAd(id: string): Promise<void> {
-  const owner = await ownerId()
   if (isDemo()) {
     const data = getDemo()
     data.ads = data.ads.filter((a) => a.id !== id)
@@ -1032,7 +1029,7 @@ export async function deleteAd(id: string): Promise<void> {
     return
   }
   const sb = getSupabase()!
-  const { error } = await sb.from('ads').delete().eq('id', id).eq('owner_id', owner)
+  const { error } = await sb.from('ads').delete().eq('id', id)
   if (error) throw new Error(error.message)
 }
 

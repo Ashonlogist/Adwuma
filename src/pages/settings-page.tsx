@@ -42,12 +42,20 @@ export function SettingsPage() {
   const [draft, setDraft] = useState<AdInput | null>(null)
   const [draftId, setDraftId] = useState<string | null>(null)
   const [savingAd, setSavingAd] = useState(false)
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null)
 
   useEffect(() => {
-    db
-      .listAds()
-      .then(setAds)
+    let alive = true
+    Promise.all([db.listAds(), db.isAdmin()])
+      .then(([rows, admin]) => {
+        if (!alive) return
+        setAds(rows)
+        setIsAdmin(admin)
+      })
       .catch(() => {})
+    return () => {
+      alive = false
+    }
   }, [])
 
   useEffect(() => {
@@ -352,120 +360,122 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Monetization</CardTitle>
-          <CardDescription>
-            Sponsored slots you sell directly. They always carry an explicit "Sponsored" badge and never
-            look like a job or a recommendation. Guests can't see them — only you (signed in).
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-3">
-            {ads.length === 0 && (
-              <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
-                No ad slots yet. Add one to start selling space to sponsors.
-              </p>
-            )}
-            {ads.map((ad) => (
-              <div key={ad.id} className="flex items-center justify-between gap-3 rounded-lg border p-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="truncate text-sm font-medium">{ad.title}</p>
-                    <Badge variant="secondary">{ad.placement}</Badge>
-                    {!ad.enabled && <Badge variant="outline">paused</Badge>}
+      {isAdmin !== false && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Monetization</CardTitle>
+            <CardDescription>
+              Sponsored slots you sell directly. They always carry an explicit "Sponsored" badge and never
+              look like a job or a recommendation. Admin-only: regular users just see the slots.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-3">
+              {ads.length === 0 && (
+                <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
+                  No ad slots yet. Add one to start selling space to sponsors.
+                </p>
+              )}
+              {ads.map((ad) => (
+                <div key={ad.id} className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="truncate text-sm font-medium">{ad.title}</p>
+                      <Badge variant="secondary">{ad.placement}</Badge>
+                      {!ad.enabled && <Badge variant="outline">paused</Badge>}
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      {ad.cta_label} → {ad.cta_url}
+                    </p>
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                    {ad.cta_label} → {ad.cta_url}
-                  </p>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => startEdit(ad)}>
+                      Edit
+                    </Button>
+                    <Button variant="ghost" size="icon" onClick={() => void removeAd(ad.id)}>
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <Button variant="ghost" size="sm" onClick={() => startEdit(ad)}>
-                    Edit
-                  </Button>
-                  <Button variant="ghost" size="icon" onClick={() => void removeAd(ad.id)}>
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {draft ? (
-            <div className="space-y-3 rounded-lg border bg-muted/30 p-4">
-              <p className="text-sm font-medium">{draftId ? 'Edit sponsored slot' : 'New sponsored slot'}</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1 sm:col-span-2">
-                  <Label className="text-xs text-muted-foreground">Title</Label>
-                  <Input
-                    value={draft.title}
-                    onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                    placeholder="e.g. Component-level repair training"
-                  />
-                </div>
-                <div className="space-y-1 sm:col-span-2">
-                  <Label className="text-xs text-muted-foreground">Body (one short line)</Label>
-                  <Textarea
-                    value={draft.body ?? ''}
-                    onChange={(e) => setDraft({ ...draft, body: e.target.value })}
-                    rows={2}
-                    placeholder="What the sponsor offers, in a single honest sentence."
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">CTA label</Label>
-                  <Input
-                    value={draft.cta_label}
-                    onChange={(e) => setDraft({ ...draft, cta_label: e.target.value })}
-                    placeholder="Learn more"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Destination URL</Label>
-                  <Input
-                    value={draft.cta_url}
-                    onChange={(e) => setDraft({ ...draft, cta_url: e.target.value })}
-                    placeholder="https://sponsor.example.com/apply"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Placement</Label>
-                  <select
-                    value={draft.placement}
-                    onChange={(e) => setDraft({ ...draft, placement: e.target.value as AdInput['placement'] })}
-                    className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-                  >
-                    <option value="feed">Job feed (card)</option>
-                    <option value="sidebar">Sidebar (banner)</option>
-                  </select>
-                </div>
-                <label className="flex items-center gap-2 text-sm">
-                  <Switch checked={draft.enabled} onCheckedChange={(v) => setDraft({ ...draft, enabled: v })} />
-                  Enabled
-                </label>
-              </div>
-              <div className="flex items-center gap-2 pt-1">
-                <Button size="sm" onClick={() => void saveAd()} disabled={savingAd}>
-                  {savingAd && <Loader2 className="size-4 animate-spin" />}
-                  <Save className="size-4" /> {draftId ? 'Save changes' : 'Add ad'}
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setDraft(null)}>
-                  Cancel
-                </Button>
-              </div>
+              ))}
             </div>
-          ) : (
-            <Button variant="outline" size="sm" onClick={() => startEdit()}>
-              <Plus className="size-4" /> Add sponsored slot
-            </Button>
-          )}
-          <p className="text-xs text-muted-foreground">
-            Sponsored slots are how you monetize without ads masquerading as content. Google AdSense and
-            affiliate links are reserved in the data model but only make sense once the app has public
-            pages and traffic.
-          </p>
-        </CardContent>
-      </Card>
+
+            {draft ? (
+              <div className="space-y-3 rounded-lg border bg-muted/30 p-4">
+                <p className="text-sm font-medium">{draftId ? 'Edit sponsored slot' : 'New sponsored slot'}</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1 sm:col-span-2">
+                    <Label className="text-xs text-muted-foreground">Title</Label>
+                    <Input
+                      value={draft.title}
+                      onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+                      placeholder="e.g. Component-level repair training"
+                    />
+                  </div>
+                  <div className="space-y-1 sm:col-span-2">
+                    <Label className="text-xs text-muted-foreground">Body (one short line)</Label>
+                    <Textarea
+                      value={draft.body ?? ''}
+                      onChange={(e) => setDraft({ ...draft, body: e.target.value })}
+                      rows={2}
+                      placeholder="What the sponsor offers, in a single honest sentence."
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">CTA label</Label>
+                    <Input
+                      value={draft.cta_label}
+                      onChange={(e) => setDraft({ ...draft, cta_label: e.target.value })}
+                      placeholder="Learn more"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Destination URL</Label>
+                    <Input
+                      value={draft.cta_url}
+                      onChange={(e) => setDraft({ ...draft, cta_url: e.target.value })}
+                      placeholder="https://sponsor.example.com/apply"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Placement</Label>
+                    <select
+                      value={draft.placement}
+                      onChange={(e) => setDraft({ ...draft, placement: e.target.value as AdInput['placement'] })}
+                      className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                    >
+                      <option value="feed">Job feed (card)</option>
+                      <option value="sidebar">Sidebar (banner)</option>
+                    </select>
+                  </div>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Switch checked={draft.enabled} onCheckedChange={(v) => setDraft({ ...draft, enabled: v })} />
+                    Enabled
+                  </label>
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <Button size="sm" onClick={() => void saveAd()} disabled={savingAd}>
+                    {savingAd && <Loader2 className="size-4 animate-spin" />}
+                    <Save className="size-4" /> {draftId ? 'Save changes' : 'Add ad'}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setDraft(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => startEdit()}>
+                <Plus className="size-4" /> Add sponsored slot
+              </Button>
+            )}
+            <p className="text-xs text-muted-foreground">
+              You get paid directly by sponsors (PayPal, Wise, bank transfer, or a Stripe Payment Link) — no
+              platform account needed for sponsored slots. AdSense and affiliate links are reserved in the
+              data model but need public pages + traffic and their own signup/payout accounts.
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

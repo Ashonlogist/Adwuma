@@ -31,6 +31,7 @@ export type Database = {
       target_companies: Table<TargetCompany>
       app_config: Table<AppConfig>
       ads: Table<Ad>
+      admins: Table<{ user_id: string; created_at: string }>
     }
     Views: Record<string, never>
     Functions: Record<string, never>

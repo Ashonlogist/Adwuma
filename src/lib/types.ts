@@ -182,7 +182,6 @@ export type AdPlacement = 'feed' | 'sidebar'
 
 export type Ad = {
   id: string
-  owner_id: string
   kind: AdKind
   placement: AdPlacement
   title: string
