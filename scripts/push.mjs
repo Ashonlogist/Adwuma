@@ -16,7 +16,7 @@ const dir = fileURLToPath(new URL('..', import.meta.url))
 
 const token = process.env.GITHUB_TOKEN
 const owner = process.env.GITHUB_OWNER
-const repo = process.env.GITHUB_REPO
+const repo = process.env.GITHUB_REPO ?? 'Adwuma'
 const branch = process.env.GITHUB_BRANCH ?? 'main'
 
 if (!token) {
