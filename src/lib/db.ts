@@ -10,6 +10,7 @@
 import { getSupabase } from './supabase'
 import { mode } from './env'
 import { DEMO_KEY } from './env'
+import { DEFAULT_RELEVANCE_THRESHOLD, DEFAULT_SOURCES } from './constants'
 import {
   demoAppConfig,
   demoApplications,
@@ -829,7 +830,18 @@ export async function getAppConfig(): Promise<AppConfig | null> {
     .eq('owner_id', owner)
     .maybeSingle()
   if (error) throw new Error(error.message)
-  return (data as AppConfig) ?? null
+  if (data) return data as AppConfig
+  // No saved config yet — hand back sane defaults so settings/search work
+  // immediately. Saving settings will persist a real row.
+  return {
+    id: '',
+    owner_id: owner,
+    relevance_threshold: DEFAULT_RELEVANCE_THRESHOLD,
+    email_send_method: 'mailto',
+    sources: DEFAULT_SOURCES,
+    created_at: '',
+    updated_at: '',
+  }
 }
 
 export async function saveAppConfig(

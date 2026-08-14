@@ -1,5 +1,23 @@
 // Shared constants used across profile, jobs and settings.
 
+import type { SourceConfig } from './types'
+
+// Adzuna's currently supported country codes (verified against their API).
+export const ADZUNA_COUNTRIES = [
+  'at', 'au', 'be', 'br', 'ca', 'ch', 'de', 'es', 'fr', 'gb',
+  'in', 'it', 'mx', 'nl', 'nz', 'pl', 'sg', 'us', 'za',
+] as const
+
+export const DEFAULT_SOURCES: SourceConfig[] = [
+  {
+    type: 'adzuna',
+    label: 'Adzuna',
+    enabled: true,
+    config: { countries: ['gb', 'de', 'pl', 'nl', 'es', 'ca', 'nz', 'sg', 'za'] },
+  },
+  { type: 'rss', label: 'Company feeds', enabled: true, config: {} },
+]
+
 export const TARGET_COUNTRIES = [
   'UAE',
   'Saudi Arabia',

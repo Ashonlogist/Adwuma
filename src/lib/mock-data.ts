@@ -2,6 +2,7 @@
 // product so it can be explored and tested before a Supabase project is wired
 // up. This data is only used when running without Supabase credentials.
 
+import { DEFAULT_SOURCES } from './constants'
 import type {
   AppConfig,
   Application,
@@ -562,8 +563,7 @@ export const demoAppConfig: AppConfig = {
   relevance_threshold: 50,
   email_send_method: 'mailto',
   sources: [
-    { type: 'adzuna', label: 'Adzuna', enabled: true, config: { countries: ['ae', 'sa', 'qa', 'pl', 'ca', 'gb'] } },
-    { type: 'rss', label: 'Company feeds', enabled: true, config: {} },
+    ...DEFAULT_SOURCES.map((s) => ({ ...s })),
     { type: 'company_careers', label: 'Target company career pages', enabled: true, config: {} },
   ],
   created_at: daysAgo(40),

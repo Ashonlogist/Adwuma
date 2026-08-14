@@ -8,10 +8,10 @@ import { getUserFromRequest } from '../_shared/auth.ts'
 
 const ADZUNA_API = 'https://api.adzuna.com/v1/api/jobs'
 
-// Adzuna's currently supported country codes (their API is per-country).
+// Adzuna's currently supported country codes (verified against their API).
 const ALL_COUNTRIES = [
-  'at', 'au', 'be', 'br', 'ca', 'ch', 'de', 'es', 'fr', 'gb', 'hk',
-  'in', 'it', 'mx', 'nl', 'nz', 'pl', 'qa', 'ro', 'ru', 'sg', 'ua', 'us', 'za',
+  'at', 'au', 'be', 'br', 'ca', 'ch', 'de', 'es', 'fr', 'gb',
+  'in', 'it', 'mx', 'nl', 'nz', 'pl', 'sg', 'us', 'za',
 ]
 
 type Candidate = {
