@@ -173,6 +173,11 @@ export function JobsPage() {
         }
       />
 
+      <div className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-muted-foreground">
+        Showing only jobs whose company website we found — contact discovery (and Match &amp; Draft) needs a site to
+        work. More jobs appear as companies are resolved automatically.
+      </div>
+
       <Card>
         <CardContent className="space-y-4 pt-6">
           <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">

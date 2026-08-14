@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   BarChart3,
   BadgeCheck,
@@ -6,6 +6,7 @@ import {
   ClipboardList,
   Heart,
   Inbox,
+  LogOut,
   Settings,
   Target,
   User,
@@ -20,6 +21,13 @@ import { useMonetization } from '@/hooks/use-monetization'
 import { SponsoredAd } from '@/components/sponsored-ad'
 import { SubscribePanel } from '@/components/subscribe-panel'
 import { ThemeToggle } from '@/components/theme-toggle'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { useEffect, useState } from 'react'
 import * as db from '@/lib/db'
 import type { Ad } from '@/lib/types'
@@ -39,6 +47,7 @@ export function AppShell() {
   const { hasProfile } = useAppState()
   const { mode, isPremium, isSupporting, loading: monetizationLoading, support } = useMonetization()
   const location = useLocation()
+  const navigate = useNavigate()
   const inAuth = location.pathname.startsWith('/auth')
   const [sidebarAds, setSidebarAds] = useState<Ad[]>([])
   const [dismissedSupport, setDismissedSupport] = useState(false)
@@ -133,14 +142,38 @@ export function AppShell() {
         </aside>
 
         <main className="flex-1 lg:pl-64">
-          <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-card/90 px-4 backdrop-blur lg:hidden">
-            <Link to="/dashboard" className="flex items-center gap-2">
-              <div className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
+          <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b bg-card/90 px-4 backdrop-blur lg:hidden">
+            <Link to="/dashboard" className="flex min-w-0 items-center gap-2">
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
                 <Wrench className="size-4" />
               </div>
-              <span className="text-sm font-semibold">Adwuma Wura</span>
+              <span className="truncate text-sm font-semibold">Adwuma Wura</span>
             </Link>
-            <ThemeToggle />
+            <div className="flex shrink-0 items-center gap-1.5">
+              <ThemeToggle />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    aria-label="Account menu"
+                    className="flex size-9 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
+                  >
+                    {(email ?? '?').charAt(0).toUpperCase()}
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => navigate('/profile')}>
+                    <User className="size-4" /> My Profile
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => navigate('/settings')}>
+                    <Settings className="size-4" /> Settings
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => (isDemo ? resetDemo() : void signOut())}>
+                    <LogOut className="size-4" /> {isDemo ? 'Reset demo' : 'Sign out'}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </header>
           <div className="mx-auto w-full max-w-6xl px-4 pb-24 pt-4 sm:px-6 lg:pb-10 lg:pt-6">
             {mode === 'donation' && !isSupporting && !dismissedSupport && (
@@ -183,8 +216,8 @@ export function AppShell() {
       </div>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden">
-        <div className="grid grid-cols-5">
-          {NAV_ITEMS.filter((n) => !['Target Companies', 'Settings', 'My Profile'].includes(n.label)).map(
+        <div className="grid grid-cols-6">
+          {NAV_ITEMS.filter((n) => !['Target Companies', 'Settings'].includes(n.label)).map(
             ({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}

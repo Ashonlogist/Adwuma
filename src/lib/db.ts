@@ -314,6 +314,7 @@ export async function listJobs(filter: JobFilter = {}): Promise<JobWithCompany[]
         ...job,
         company: job.company_id ? companies.find((c) => c.id === job.company_id) ?? null : null,
       }))
+      .filter((j) => Boolean(j.company?.website))
       .sort((a, b) => (b.relevance_score ?? -1) - (a.relevance_score ?? -1))
   }
   const sb = getSupabase()!
@@ -321,6 +322,10 @@ export async function listJobs(filter: JobFilter = {}): Promise<JobWithCompany[]
     .from('jobs')
     .select('*, company:companies(*)')
     .eq('owner_id', owner)
+    // Only surface jobs whose company has a reachable website — outreach
+    // (contact discovery → match & draft) is impossible without one.
+    .not('company_id', 'is', null)
+    .not('company.website', 'is', null)
   if (filter.status) query = query.eq('status', filter.status)
   if (filter.country) query = query.eq('country', filter.country)
   if (filter.search) query = query.ilike('title', `%${filter.search}%`)

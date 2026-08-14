@@ -66,3 +66,9 @@ schedule = "30 3 * * *"
 [functions.ingest-companies]
 verify_jwt = false
 schedule = "15 3 * * *"
+
+# Batch company resolution + job linking so the feed only surfaces jobs with
+# a reachable company website. Every 6 hours until the backlog drains.
+[functions.resolve-companies]
+verify_jwt = false
+schedule = "0 */6 * * *"
