@@ -35,6 +35,7 @@ import type {
   Company,
   Contact,
   ContactWithCompany,
+  GmailAccount,
   Job,
   JobCandidate,
   JobWithCompany,
@@ -704,6 +705,10 @@ export async function createApplication(input: NewApplication): Promise<Applicat
       status: 'drafted',
       sent_at: null,
       follow_up_sent_at: null,
+      gmail_thread_id: null,
+      gmail_message_id: null,
+      last_reply_at: null,
+      last_reply_snippet: null,
       last_updated_at: now,
       created_at: now,
     }
@@ -714,7 +719,7 @@ export async function createApplication(input: NewApplication): Promise<Applicat
   const sb = getSupabase()!
   const { data, error } = await sb
     .from('applications')
-    .insert({ owner_id: owner, ...input, status: 'drafted', sent_at: null, follow_up_sent_at: null, last_updated_at: now })
+    .insert({ owner_id: owner, ...input, status: 'drafted', sent_at: null, follow_up_sent_at: null, gmail_thread_id: null, gmail_message_id: null, last_reply_at: null, last_reply_snippet: null, last_updated_at: now })
     .select('*')
     .single()
   if (error) throw new Error(error.message)
@@ -1091,6 +1096,58 @@ export async function startSubscription(): Promise<void> {
   if (res.already_active) return
   if (!res.authorization_url) throw new Error(res.error ?? 'Could not start checkout')
   window.location.assign(res.authorization_url)
+}
+
+// ---------------------------------------------------------------------------
+// Gmail connection & sending
+// ---------------------------------------------------------------------------
+
+/** Returns the signed-in user's Gmail connection (public fields only), or null. */
+export async function listGmailAccount(): Promise<GmailAccount | null> {
+  if (isDemo()) return null
+  const sb = getSupabase()!
+  const { data, error } = await sb
+    .from('gmail_accounts_public')
+    .select('id, owner_id, email, scopes, created_at, updated_at')
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  return (data as GmailAccount | null) ?? null
+}
+
+/**
+ * Kicks off the Google consent flow. Returns a URL the browser should
+ * navigate to (the server-side state token binds it to this user).
+ */
+export async function connectGmail(): Promise<string> {
+  if (isDemo()) throw new Error('Gmail connection is not available in demo mode.')
+  const res = (await invokeFn('gmail-oauth', { action: 'start' })) as { url?: string; error?: string }
+  if (!res.url) throw new Error(res.error ?? 'Could not start Gmail connection')
+  return res.url
+}
+
+/** Revokes the user's Gmail access and deletes the stored connection. */
+export async function disconnectGmail(): Promise<void> {
+  if (isDemo()) return
+  await invokeFn('gmail-oauth', { action: 'disconnect' })
+}
+
+/** Sends an approved email draft from the user's own Gmail account. */
+export async function sendApplicationViaGmail(applicationId: string): Promise<{ threadId: string }> {
+  if (isDemo()) throw new Error('Gmail sending is not available in demo mode.')
+  const res = (await invokeFn('gmail-send', { application_id: applicationId })) as {
+    threadId?: string
+    error?: string
+  }
+  if (res.error || !res.threadId) throw new Error(res.error ?? 'Gmail send failed.')
+  return { threadId: res.threadId }
+}
+
+/** Checks sent threads for replies and flips statuses to "replied". */
+export async function syncGmailReplies(): Promise<{ updated: number }> {
+  if (isDemo()) return { updated: 0 }
+  const res = (await invokeFn('gmail-sync', {})) as { updated?: number; error?: string }
+  if (res.error) throw new Error(res.error)
+  return { updated: res.updated ?? 0 }
 }
 
 // ---------------------------------------------------------------------------

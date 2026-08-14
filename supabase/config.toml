@@ -72,3 +72,18 @@ schedule = "15 3 * * *"
 [functions.resolve-companies]
 verify_jwt = false
 schedule = "0 */6 * * *"
+
+# Gmail OAuth: the callback arrives from Google with no auth header, so the
+# function authenticates start/disconnect via the JWT and the callback via a
+# signed state token.
+[functions.gmail-oauth]
+verify_jwt = false
+
+[functions.gmail-send]
+verify_jwt = true
+
+# Reply watcher: cron hits it as the service role, the tracker's Refresh button
+# hits it as the signed-in user.
+[functions.gmail-sync]
+verify_jwt = false
+schedule = "*/30 * * * *"

@@ -4,11 +4,13 @@ import {
   Building2,
   CheckCircle2,
   ClipboardList,
+  ExternalLink,
   Loader2,
   Mail,
   MessageCircle,
   MessageSquare,
   Phone,
+  RefreshCw,
   Sparkles,
   XCircle,
 } from 'lucide-react'
@@ -55,6 +57,7 @@ export function ApplicationsPage() {
   const [followUpTarget, setFollowUpTarget] = useState<ApplicationWithRelations | null>(null)
   const [followUpBody, setFollowUpBody] = useState('')
   const [followUpBusy, setFollowUpBusy] = useState(false)
+  const [syncing, setSyncing] = useState(false)
 
   const load = async () => {
     setLoading(true)
@@ -64,6 +67,23 @@ export function ApplicationsPage() {
       toast.error(err instanceof Error ? err.message : 'Failed to load applications')
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function syncReplies() {
+    setSyncing(true)
+    try {
+      const { updated } = await db.syncGmailReplies()
+      await load()
+      if (updated > 0) {
+        toast.success(`Marked ${updated} application${updated === 1 ? '' : 's'} as replied.`)
+      } else {
+        toast.info('No new replies found.')
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Reply sync failed')
+    } finally {
+      setSyncing(false)
     }
   }
 
@@ -153,6 +173,10 @@ export function ApplicationsPage() {
         actions={
           <div className="flex items-center gap-3">
             <StatusSummary counts={counts} />
+            <Button variant="outline" size="sm" onClick={() => void syncReplies()} disabled={syncing}>
+              {syncing ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+              Refresh
+            </Button>
           </div>
         }
       />
@@ -276,6 +300,23 @@ function TrackerRow({
             </span>
           )}
         </div>
+        {app.last_reply_snippet && (
+          <div className="mt-1 max-w-[18rem]">
+            <p className="line-clamp-2 text-xs text-muted-foreground">
+              <span className="font-medium text-emerald-600">Reply:</span> {app.last_reply_snippet}
+            </p>
+            {app.gmail_thread_id && (
+              <a
+                href={`https://mail.google.com/mail/u/0/#all/${app.gmail_thread_id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-0.5 inline-flex items-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
+              >
+                View thread <ExternalLink className="size-3" />
+              </a>
+            )}
+          </div>
+        )}
       </TableCell>
       <TableCell>
         <span className="flex items-center gap-1 text-muted-foreground">

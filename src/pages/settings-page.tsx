@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Loader2, Plus, RefreshCw, Save, Trash2 } from 'lucide-react'
+import { Loader2, Mail, Plus, RefreshCw, Save, Trash2, Unplug } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -15,7 +15,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { useMonetization } from '@/hooks/use-monetization'
 import * as db from '@/lib/db'
 import { isSupabaseConfigured } from '@/lib/env'
-import type { Ad, AdInput, MonetizationMode, RssFeedConfig, SourceConfig } from '@/lib/types'
+import type { Ad, AdInput, GmailAccount, MonetizationMode, RssFeedConfig, SourceConfig } from '@/lib/types'
 
 const BLANK_AD: AdInput = {
   kind: 'sponsored',
@@ -46,14 +46,17 @@ export function SettingsPage() {
   const [draftId, setDraftId] = useState<string | null>(null)
   const [savingAd, setSavingAd] = useState(false)
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null)
+  const [gmail, setGmail] = useState<GmailAccount | null>(null)
+  const [gmailBusy, setGmailBusy] = useState(false)
 
   useEffect(() => {
     let alive = true
-    Promise.all([db.listAds(), db.isAdmin()])
-      .then(([rows, admin]) => {
+    Promise.all([db.listAds(), db.isAdmin(), db.listGmailAccount()])
+      .then(([rows, admin, acc]) => {
         if (!alive) return
         setAds(rows)
         setIsAdmin(admin)
+        setGmail(acc)
       })
       .catch(() => {})
     return () => {
@@ -62,8 +65,44 @@ export function SettingsPage() {
   }, [])
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('gmail') === 'connected') {
+      toast.success('Gmail connected — outreach can now be sent from the app.')
+      void db.listGmailAccount().then(setGmail).catch(() => {})
+      window.history.replaceState({}, '', window.location.pathname)
+    } else if (params.get('gmail') === 'error') {
+      toast.error('Gmail connection was not completed. Try again.')
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+  }, [])
+
+  useEffect(() => {
     setModeSel(siteMode)
   }, [siteMode])
+
+  async function connectGmail() {
+    setGmailBusy(true)
+    try {
+      const url = await db.connectGmail()
+      window.location.assign(url)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not start Gmail connection')
+      setGmailBusy(false)
+    }
+  }
+
+  async function disconnectGmail() {
+    setGmailBusy(true)
+    try {
+      await db.disconnectGmail()
+      setGmail(null)
+      toast.success('Gmail disconnected.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not disconnect Gmail')
+    } finally {
+      setGmailBusy(false)
+    }
+  }
 
   async function saveMonetizationMode() {
     try {
@@ -282,6 +321,47 @@ export function SettingsPage() {
               </p>
             </div>
           </label>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Gmail inbox connection</CardTitle>
+          <CardDescription>
+            Connect your Gmail and outreach is sent straight from your own account — no leaving the app. Your
+            replies are watched, so the Tracker flips to "replied" on its own.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {gmail ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Mail className="size-4 text-emerald-600" />
+                <div>
+                  <p className="text-sm font-medium">{gmail.email}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Sending &amp; reply-tracking are on. The 30-minute sync keeps your Tracker current.
+                  </p>
+                </div>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => void disconnectGmail()} disabled={gmailBusy}>
+                {gmailBusy && <Loader2 className="size-4 animate-spin" />}
+                <Unplug className="size-4" /> Disconnect
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-muted-foreground">
+                {isDemo
+                  ? 'Gmail connection works in the live app (Supabase mode) — not in demo mode.'
+                  : 'Sign in with Google to allow Adwuma to send and read your own email. Only your connected account is touched.'}
+              </p>
+              <Button size="sm" onClick={() => void connectGmail()} disabled={gmailBusy || isDemo}>
+                {gmailBusy && <Loader2 className="size-4 animate-spin" />}
+                <Mail className="size-4" /> Connect Gmail
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 

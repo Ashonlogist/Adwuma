@@ -53,6 +53,8 @@ export function QueuePage() {
   const [loading, setLoading] = useState(true)
   const [quickMode, setQuickMode] = useState(false)
   const [cursor, setCursor] = useState(0)
+  const [gmail, setGmail] = useState<{ email: string } | null>(null)
+  const [sending, setSending] = useState<string | null>(null)
 
   useEffect(() => {
     void (async () => {
@@ -64,6 +66,7 @@ export function QueuePage() {
         setLoading(false)
       }
     })()
+    db.listGmailAccount().then(setGmail).catch(() => {})
   }, [])
 
   const current = quickMode ? drafts[cursor] ?? null : null
@@ -101,6 +104,20 @@ export function QueuePage() {
   }
 
   async function onApprove(app: ApplicationWithRelations) {
+    if (app.channel === 'email' && gmail) {
+      setSending(app.id)
+      try {
+        await db.sendApplicationViaGmail(app.id)
+        setDrafts((ds) => ds.filter((d) => d.id !== app.id))
+        if (quickMode) setCursor((c) => Math.max(0, c))
+        toast.success(`Sent from ${gmail.email} — replies will show up in the Tracker automatically.`)
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Gmail send failed')
+      } finally {
+        setSending(null)
+      }
+      return
+    }
     const link = sendLink(app)
     const manualChannel = app.channel === 'linkedin' || app.channel === 'facebook' || app.channel === 'instagram'
     if (manualChannel) {
@@ -194,6 +211,8 @@ export function QueuePage() {
             app={current}
             onApprove={() => onApprove(current)}
             onDiscard={() => discard(current)}
+            sending={sending === current.id}
+            gmailEmail={gmail?.email ?? null}
             onSaved={(updated) => {
               setDrafts((ds) => ds.map((d) => (d.id === updated.id ? { ...d, ...updated } : d)))
             }}
@@ -207,6 +226,8 @@ export function QueuePage() {
               app={app}
               onApprove={() => onApprove(app)}
               onDiscard={() => discard(app)}
+              sending={sending === app.id}
+              gmailEmail={gmail?.email ?? null}
               onSaved={(updated) => {
                 setDrafts((ds) => ds.map((d) => (d.id === updated.id ? { ...d, ...updated } : d)))
               }}
@@ -233,11 +254,15 @@ function QueueCard({
   onApprove,
   onDiscard,
   onSaved,
+  sending,
+  gmailEmail,
 }: {
   app: ApplicationWithRelations
   onApprove: () => void
   onDiscard: () => void
   onSaved: (updated: ApplicationWithRelations) => void
+  sending: boolean
+  gmailEmail: string | null
 }) {
   const [editing, setEditing] = useState(false)
   const [subject, setSubject] = useState(app.draft_subject ?? '')
@@ -326,8 +351,9 @@ function QueueCard({
             <Button variant="ghost" size="sm" onClick={onDiscard}>
               <Trash2 className="size-4" /> Discard
             </Button>
-            <Button size="sm" onClick={onApprove}>
-              <Check className="size-4" /> Approve & send
+            <Button size="sm" onClick={onApprove} disabled={sending}>
+              {sending ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+              {sending ? 'Sending…' : 'Approve & send'}
             </Button>
           </div>
         </div>
@@ -379,7 +405,9 @@ function QueueCard({
 
         <p className="mt-3 flex items-center gap-1 text-xs text-muted-foreground">
           <ExternalLink className="size-3" />
-          {CHANNEL_DETAIL[app.channel] ?? CHANNEL_DETAIL.email} You complete the final send.
+          {app.channel === 'email' && gmailEmail
+            ? `Approve & send delivers this from ${gmailEmail} — replies are tracked automatically.`
+            : `${CHANNEL_DETAIL[app.channel] ?? CHANNEL_DETAIL.email} You complete the final send.`}
         </p>
       </CardContent>
     </Card>

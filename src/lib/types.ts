@@ -124,8 +124,22 @@ export type Application = {
   status: ApplicationStatus
   sent_at: string | null
   follow_up_sent_at: string | null
+  gmail_thread_id: string | null
+  gmail_message_id: string | null
+  last_reply_at: string | null
+  last_reply_snippet: string | null
   last_updated_at: string
   created_at: string
+}
+
+/** Non-secret view of a user's Gmail connection (tokens never leave the server). */
+export type GmailAccount = {
+  id: string
+  owner_id: string
+  email: string
+  scopes: string
+  created_at: string
+  updated_at: string
 }
 
 export type TargetCompany = {
