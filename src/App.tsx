@@ -11,6 +11,9 @@ import { Loader2 } from 'lucide-react'
 const AuthPage = lazy(() =>
   import('@/pages/auth-page').then((m) => ({ default: m.AuthPage })),
 )
+const LandingPage = lazy(() =>
+  import('@/pages/landing-page').then((m) => ({ default: m.LandingPage })),
+)
 const DashboardPage = lazy(() =>
   import('@/pages/dashboard-page').then((m) => ({ default: m.DashboardPage })),
 )
@@ -42,6 +45,14 @@ function RootRedirect() {
   return <Navigate to={hasProfile ? '/dashboard' : '/profile'} replace />
 }
 
+/** Public home: signed-in users go straight to the app, visitors see the landing page. */
+function HomeRoute() {
+  const { userId, loading, isDemo } = useAuth()
+  if (loading) return <PageLoader />
+  if (isDemo || userId) return <RootRedirect />
+  return <LandingPage />
+}
+
 function PageLoader() {
   return (
     <div className="flex justify-center py-24 text-muted-foreground">
@@ -50,11 +61,11 @@ function PageLoader() {
   )
 }
 
-/** Guards the app shell: unsigned-up visitors are sent to /auth. */
+/** Guards the app shell: unsigned-up visitors are sent to the public home page. */
 function RequireAuth({ children }: { children: ReactNode }) {
   const { userId, loading, isDemo } = useAuth()
   if (loading) return <PageLoader />
-  if (!isDemo && !userId) return <Navigate to="/auth" replace />
+  if (!isDemo && !userId) return <Navigate to="/" replace />
   return <>{children}</>
 }
 
@@ -66,6 +77,7 @@ export default function App() {
           <MonetizationProvider>
             <Suspense fallback={<PageLoader />}>
               <Routes>
+                <Route path="/" element={<HomeRoute />} />
                 <Route path="/auth" element={<AuthPage />} />
                 <Route
                   element={
@@ -74,7 +86,6 @@ export default function App() {
                     </RequireAuth>
                   }
                 >
-                  <Route path="/" element={<RootRedirect />} />
                   <Route path="/dashboard" element={<DashboardPage />} />
                   <Route path="/jobs" element={<JobsPage />} />
                   <Route path="/jobs/:jobId/draft" element={<JobDraftPage />} />
