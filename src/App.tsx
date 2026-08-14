@@ -1,6 +1,6 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { AuthProvider } from '@/hooks/use-auth'
+import { AuthProvider, useAuth } from '@/hooks/use-auth'
 import { AppStateProvider, useAppState } from '@/hooks/use-app-state'
 import { AppShell } from '@/components/layout/app-shell'
 import { Toaster } from '@/components/ui/sonner'
@@ -49,6 +49,14 @@ function PageLoader() {
   )
 }
 
+/** Guards the app shell: unsigned-up visitors are sent to /auth. */
+function RequireAuth({ children }: { children: ReactNode }) {
+  const { userId, loading, isDemo } = useAuth()
+  if (loading) return <PageLoader />
+  if (!isDemo && !userId) return <Navigate to="/auth" replace />
+  return <>{children}</>
+}
+
 export default function App() {
   return (
     <TooltipProvider>
@@ -57,7 +65,13 @@ export default function App() {
           <Suspense fallback={<PageLoader />}>
             <Routes>
               <Route path="/auth" element={<AuthPage />} />
-              <Route element={<AppShell />}>
+              <Route
+                element={
+                  <RequireAuth>
+                    <AppShell />
+                  </RequireAuth>
+                }
+              >
                 <Route path="/" element={<RootRedirect />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/jobs" element={<JobsPage />} />

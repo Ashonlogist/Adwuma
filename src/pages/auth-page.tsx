@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,12 +10,14 @@ import { isSupabaseConfigured } from '@/lib/env'
 import { toast } from 'sonner'
 
 export function AuthPage() {
-  const { isDemo, signIn, signUp } = useAuth()
+  const { isDemo, signIn, signUp, userId, loading } = useAuth()
   const navigate = useNavigate()
   const [tab, setTab] = useState<'signin' | 'signup'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
+
+  if (!isDemo && !loading && userId) return <Navigate to="/" replace />
 
   if (isDemo || !isSupabaseConfigured()) {
     return (
