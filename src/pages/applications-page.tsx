@@ -7,9 +7,12 @@ import {
   Loader2,
   Mail,
   MessageCircle,
+  MessageSquare,
+  Phone,
   Sparkles,
   XCircle,
 } from 'lucide-react'
+import { FacebookIcon, InstagramIcon, LinkedinIcon } from '@/components/brand-icons'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -30,9 +33,19 @@ import * as ai from '@/lib/ai'
 import { dueForFollowUp, formatDate, formatRelative } from '@/lib/format'
 import { APPLICATION_STATUS_META } from '@/lib/constants'
 import { useAppState } from '@/hooks/use-app-state'
-import type { ApplicationStatus, ApplicationWithRelations } from '@/lib/types'
+import type { ApplicationStatus, ApplicationWithRelations, Channel } from '@/lib/types'
 
 const STATUSES: ApplicationStatus[] = ['sent', 'replied', 'interview', 'offer', 'rejected', 'no_response']
+
+const CHANNEL_META: Record<Channel, { icon: React.ReactNode; label: string }> = {
+  email: { icon: <Mail className="size-3" />, label: 'Email' },
+  whatsapp: { icon: <MessageCircle className="size-3" />, label: 'WhatsApp' },
+  linkedin: { icon: <LinkedinIcon className="size-3" />, label: 'LinkedIn' },
+  facebook: { icon: <FacebookIcon className="size-3" />, label: 'Facebook' },
+  instagram: { icon: <InstagramIcon className="size-3" />, label: 'Instagram' },
+  sms: { icon: <MessageSquare className="size-3" />, label: 'SMS' },
+  phone: { icon: <Phone className="size-3" />, label: 'Phone call' },
+}
 
 export function ApplicationsPage() {
   const { profile, refresh } = useAppState()
@@ -101,7 +114,13 @@ export function ApplicationsPage() {
       const dest =
         app.channel === 'email'
           ? app.contact?.email
-          : app.contact?.whatsapp_number
+          : app.channel === 'whatsapp' || app.channel === 'sms' || app.channel === 'phone'
+            ? app.contact?.whatsapp_number
+            : app.channel === 'linkedin'
+              ? app.contact?.linkedin_url
+              : app.channel === 'facebook'
+                ? app.contact?.facebook_url
+                : app.contact?.instagram_url
       if (!dest) {
         toast.error('No destination address for this channel.')
         setFollowUpBusy(false)
@@ -265,8 +284,8 @@ function TrackerRow({
       </TableCell>
       <TableCell>
         <Badge variant="outline" className="gap-1">
-          {app.channel === 'email' ? <Mail className="size-3" /> : <MessageCircle className="size-3" />}
-          {app.channel === 'email' ? 'Email' : 'WhatsApp'}
+          {CHANNEL_META[app.channel]?.icon}
+          {CHANNEL_META[app.channel]?.label}
         </Badge>
       </TableCell>
       <TableCell className="text-muted-foreground">

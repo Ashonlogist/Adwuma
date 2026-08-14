@@ -9,11 +9,14 @@ import {
   Loader2,
   Mail,
   MessageCircle,
+  MessageSquare,
   Pencil,
+  Phone,
   Save,
   Trash2,
   X,
 } from 'lucide-react'
+import { FacebookIcon, InstagramIcon, LinkedinIcon } from '@/components/brand-icons'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -24,13 +27,26 @@ import { ConfidenceBadge } from '@/components/confidence-badge'
 import { PageHeader } from '@/components/page-header'
 import * as db from '@/lib/db'
 import { formatRelative } from '@/lib/format'
-import type { ApplicationWithRelations } from '@/lib/types'
+import { CHANNEL_DETAIL, CHANNEL_LABELS } from '@/lib/constants'
+import type { ApplicationWithRelations, Channel } from '@/lib/types'
+
+const digits = (s: string) => s.replace(/[^\d]/g, '')
 
 const waLink = (number: string, text: string) =>
-  `https://wa.me/${number.replace(/[^\d]/g, '')}?text=${encodeURIComponent(text)}`
+  `https://wa.me/${digits(number)}?text=${encodeURIComponent(text)}`
 
 const mailtoLink = (email: string, subject: string, body: string) =>
   `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+
+const CHANNEL_BADGE: Record<Channel, { icon: React.ReactNode; label: string; className: string }> = {
+  email: { icon: <Mail className="size-3" />, label: 'Email', className: 'text-sky-600' },
+  whatsapp: { icon: <MessageCircle className="size-3" />, label: 'WhatsApp', className: 'text-emerald-600' },
+  linkedin: { icon: <LinkedinIcon className="size-3" />, label: 'LinkedIn', className: 'text-blue-600' },
+  facebook: { icon: <FacebookIcon className="size-3" />, label: 'Facebook', className: 'text-indigo-600' },
+  instagram: { icon: <InstagramIcon className="size-3" />, label: 'Instagram', className: 'text-pink-600' },
+  sms: { icon: <MessageSquare className="size-3" />, label: 'SMS', className: 'text-slate-600' },
+  phone: { icon: <Phone className="size-3" />, label: 'Phone call', className: 'text-violet-600' },
+}
 
 export function QueuePage() {
   const [drafts, setDrafts] = useState<ApplicationWithRelations[]>([])
@@ -75,22 +91,33 @@ export function QueuePage() {
     if (app.channel === 'whatsapp' && contact?.whatsapp_number) {
       return waLink(contact.whatsapp_number, app.draft_body)
     }
+    if (app.channel === 'sms' && contact?.whatsapp_number) {
+      return `sms:${digits(contact.whatsapp_number)}?body=${encodeURIComponent(app.draft_body)}`
+    }
+    if (app.channel === 'phone' && contact?.whatsapp_number) {
+      return `tel:${digits(contact.whatsapp_number)}`
+    }
     return '#'
   }
 
-  function onApprove(app: ApplicationWithRelations) {
+  async function onApprove(app: ApplicationWithRelations) {
     const link = sendLink(app)
     if (link === '#') {
-      toast.error('No destination for this channel — edit the draft or discard it.')
+      // Manual platform send (LinkedIn/Facebook/Instagram) — copy, mark sent, done by the human.
+      try {
+        await navigator.clipboard.writeText(app.draft_body)
+      } catch {
+        // clipboard unavailable — still allow the manual flow
+      }
+      await markSent(app)
+      toast.success(
+        `Message copied to your clipboard — paste it into ${CHANNEL_LABELS[app.channel] ?? 'the platform'} and send.`,
+      )
       return
     }
-    void markSent(app)
+    await markSent(app)
     window.open(link, '_blank', 'noopener')
-    toast.success(
-      app.channel === 'email'
-        ? 'Opening your mail app with the drafted message — hit send there.'
-        : 'Opening WhatsApp with the message pre-filled — hit send there.',
-    )
+    toast.success(`Opening ${CHANNEL_LABELS[app.channel] ?? 'your app'} with the drafted message — hit send there.`)
   }
 
   if (loading) {
@@ -205,7 +232,15 @@ function QueueCard({
   const channelDest =
     app.channel === 'email'
       ? contact?.email ?? 'no email'
-      : contact?.whatsapp_number ?? 'no WhatsApp'
+      : app.channel === 'whatsapp'
+        ? contact?.whatsapp_number ?? 'no WhatsApp'
+        : app.channel === 'sms' || app.channel === 'phone'
+          ? contact?.whatsapp_number ?? 'no phone number'
+          : app.channel === 'linkedin'
+            ? contact?.linkedin_url ?? 'no LinkedIn'
+            : app.channel === 'facebook'
+              ? contact?.facebook_url ?? 'no Facebook'
+              : contact?.instagram_url ?? 'no Instagram'
 
   async function saveEdit() {
     setSaving(true)
@@ -231,15 +266,10 @@ function QueueCard({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold">{app.job?.title ?? 'Speculative outreach'}</span>
-              {app.channel === 'email' ? (
-                <Badge variant="outline" className="gap-1 text-sky-600">
-                  <Mail className="size-3" /> Email
-                </Badge>
-              ) : (
-                <Badge variant="outline" className="gap-1 text-emerald-600">
-                  <MessageCircle className="size-3" /> WhatsApp
-                </Badge>
-              )}
+              <Badge variant="outline" className={`gap-1 ${CHANNEL_BADGE[app.channel]?.className ?? ''}`}>
+                {CHANNEL_BADGE[app.channel]?.icon}
+                {CHANNEL_BADGE[app.channel]?.label}
+              </Badge>
               {contact && <ConfidenceBadge confidence={contact.confidence} />}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
@@ -309,8 +339,7 @@ function QueueCard({
 
         <p className="mt-3 flex items-center gap-1 text-xs text-muted-foreground">
           <ExternalLink className="size-3" />
-          Approve & send opens {app.channel === 'email' ? 'your mail app' : 'WhatsApp'} with this message
-          pre-filled. You complete the final send.
+          {CHANNEL_DETAIL[app.channel] ?? CHANNEL_DETAIL.email} You complete the final send.
         </p>
       </CardContent>
     </Card>

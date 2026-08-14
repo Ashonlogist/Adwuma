@@ -6,12 +6,15 @@ import {
   Loader2,
   Mail,
   MessageCircle,
+  MessageSquare,
+  Phone,
   Plus,
   RefreshCw,
   Sparkles,
   Target,
   Trash2,
 } from 'lucide-react'
+import { FacebookIcon, InstagramIcon, LinkedinIcon } from '@/components/brand-icons'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -32,7 +35,7 @@ import { useAppState } from '@/hooks/use-app-state'
 import * as db from '@/lib/db'
 import * as ai from '@/lib/ai'
 import { formatRelative } from '@/lib/format'
-import type { ContactWithCompany, DraftedMessage, TargetCompanyWithCompany, Company } from '@/lib/types'
+import type { Channel, ContactWithCompany, DraftedMessage, TargetCompanyWithCompany, Company } from '@/lib/types'
 
 export function TargetsPage() {
   const { profile } = useAppState()
@@ -288,7 +291,7 @@ function OutreachDialog({
   const { profile } = useAppState()
   const [contacts, setContacts] = useState<ContactWithCompany[]>([])
   const [contactId, setContactId] = useState<string | null>(null)
-  const [channels, setChannels] = useState<('email' | 'whatsapp')[]>(['email'])
+  const [channels, setChannels] = useState<Channel[]>(['email'])
   const [drafts, setDrafts] = useState<DraftedMessage[]>([])
   const [stage, setStage] = useState<'contacts' | 'draft' | 'reviewing'>('contacts')
   const [busy, setBusy] = useState(false)
@@ -310,6 +313,9 @@ function OutreachDialog({
                 company_id: target.company_id,
                 email: c.email ?? null,
                 whatsapp_number: c.whatsapp_number ?? null,
+                linkedin_url: c.linkedin_url ?? null,
+                facebook_url: c.facebook_url ?? null,
+                instagram_url: c.instagram_url ?? null,
                 name: c.name ?? null,
                 role_title: c.role_title ?? null,
                 confidence: c.confidence,
@@ -328,6 +334,10 @@ function OutreachDialog({
   }, [target])
 
   const contact = contacts.find((c) => c.id === contactId) ?? null
+
+  function toggleChannel(channel: Channel) {
+    setChannels((c) => (c.includes(channel) ? c.filter((x) => x !== channel) : [...c, channel]))
+  }
 
   async function generate() {
     if (!profile || !contact) return
@@ -402,7 +412,10 @@ function OutreachDialog({
                     </div>
                     <div className="text-xs text-muted-foreground">
                       {c.email && <span className="mr-3 flex items-center gap-1"><Mail className="size-3" /> {c.email}</span>}
-                      {c.whatsapp_number && <span className="flex items-center gap-1"><MessageCircle className="size-3" /> {c.whatsapp_number}</span>}
+                      {c.whatsapp_number && <span className="mr-3 flex items-center gap-1"><MessageCircle className="size-3" /> {c.whatsapp_number}</span>}
+                      {c.linkedin_url && <span className="mr-3 flex items-center gap-1"><LinkedinIcon className="size-3" /> LinkedIn</span>}
+                      {c.facebook_url && <span className="mr-3 flex items-center gap-1"><FacebookIcon className="size-3" /> Facebook</span>}
+                      {c.instagram_url && <span className="mr-3 flex items-center gap-1"><InstagramIcon className="size-3" /> Instagram</span>}
                     </div>
                   </div>
                 </label>
@@ -410,13 +423,38 @@ function OutreachDialog({
             </div>
             <div className="flex flex-wrap gap-2">
               {contact?.email && (
-                <Button variant={channels.includes('email') ? 'default' : 'outline'} size="sm" onClick={() => setChannels((c) => (c.includes('email') ? c.filter((x) => x !== 'email') : [...c, 'email']))}>
+                <Button variant={channels.includes('email') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('email')}>
                   <Mail className="size-4" /> Email
                 </Button>
               )}
               {contact?.whatsapp_number && (
-                <Button variant={channels.includes('whatsapp') ? 'default' : 'outline'} size="sm" onClick={() => setChannels((c) => (c.includes('whatsapp') ? c.filter((x) => x !== 'whatsapp') : [...c, 'whatsapp']))}>
+                <Button variant={channels.includes('whatsapp') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('whatsapp')}>
                   <MessageCircle className="size-4" /> WhatsApp
+                </Button>
+              )}
+              {contact?.whatsapp_number && (
+                <Button variant={channels.includes('sms') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('sms')}>
+                  <MessageSquare className="size-4" /> SMS
+                </Button>
+              )}
+              {contact?.whatsapp_number && (
+                <Button variant={channels.includes('phone') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('phone')}>
+                  <Phone className="size-4" /> Phone call
+                </Button>
+              )}
+              {contact?.linkedin_url && (
+                <Button variant={channels.includes('linkedin') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('linkedin')}>
+                  <LinkedinIcon className="size-4" /> LinkedIn
+                </Button>
+              )}
+              {contact?.facebook_url && (
+                <Button variant={channels.includes('facebook') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('facebook')}>
+                  <FacebookIcon className="size-4" /> Facebook
+                </Button>
+              )}
+              {contact?.instagram_url && (
+                <Button variant={channels.includes('instagram') ? 'default' : 'outline'} size="sm" onClick={() => toggleChannel('instagram')}>
+                  <InstagramIcon className="size-4" /> Instagram
                 </Button>
               )}
             </div>
@@ -434,8 +472,8 @@ function OutreachDialog({
             {drafts.map((d, i) => (
               <div key={i} className="rounded-lg border p-3">
                 <p className="mb-2 flex items-center gap-1 text-sm font-medium">
-                  {d.channel === 'email' ? <Mail className="size-4" /> : <MessageCircle className="size-4" />}
-                  {d.channel === 'email' ? 'Email draft' : 'WhatsApp draft'}
+                  {d.channel === 'email' ? <Mail className="size-4" /> : d.channel === 'phone' ? <Phone className="size-4" /> : <MessageCircle className="size-4" />}
+                  {d.channel === 'email' ? 'Email draft' : d.channel === 'phone' ? 'Call script' : `${d.channel[0].toUpperCase()}${d.channel.slice(1)} draft`}
                 </p>
                 {d.channel === 'email' && d.subject && (
                   <p className="text-xs text-muted-foreground">

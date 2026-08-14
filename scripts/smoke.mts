@@ -98,6 +98,18 @@ assert.ok(emailDraft.body.includes('Dubai Phone Clinic'), 'email references comp
 assert.ok(waDraft?.body && waDraft.body.length < emailDraft.body.length, 'whatsapp shorter')
 console.log('✓ email + whatsapp drafting')
 
+// 6b. Extended channels (phone call script + linkedin/instagram drafts)
+const multiDrafts = await ai.draftMessages(
+  profile,
+  job,
+  { ...savedContact, company },
+  { channels: ['phone', 'sms', 'linkedin', 'instagram'] },
+)
+assert.ok(multiDrafts.length === 4, 'all requested channels drafted')
+assert.ok(multiDrafts.every((d) => d.subject === null), 'non-email drafts have no subject')
+assert.ok(multiDrafts.find((d) => d.channel === 'phone')?.body.length, 'call script drafted')
+console.log('✓ phone/sms/linkedin/instagram drafting')
+
 // 7. Save application → queue
 const app = await db.createApplication({
   job_id: job.id,

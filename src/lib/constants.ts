@@ -115,6 +115,38 @@ export const CONTACT_CONFIDENCE_META: Record<
   inferred: { label: 'Inferred — unverified', className: 'bg-amber-500/15 text-amber-600 border-amber-500/30' },
 }
 
+// Outreach channels a draft can be prepared for. email/whatsapp/sms/phone open
+// a send link; linkedin/facebook/instagram are manual copy-paste sends.
+export const CHANNELS = [
+  'email',
+  'whatsapp',
+  'linkedin',
+  'facebook',
+  'instagram',
+  'sms',
+  'phone',
+] as const
+
+export const CHANNEL_LABELS: Record<string, string> = {
+  email: 'Email',
+  whatsapp: 'WhatsApp',
+  linkedin: 'LinkedIn',
+  facebook: 'Facebook',
+  instagram: 'Instagram',
+  sms: 'SMS',
+  phone: 'Phone call',
+}
+
+export const CHANNEL_DETAIL: Record<string, string> = {
+  email: 'Opens your mail app with the draft pre-filled.',
+  whatsapp: 'Opens WhatsApp with the message pre-filled.',
+  linkedin: 'Message is copied — paste it into a LinkedIn DM yourself.',
+  facebook: 'Message is copied — paste it into Facebook Messenger yourself.',
+  instagram: 'Message is copied — paste it into an Instagram DM yourself.',
+  sms: 'Opens your SMS app with the message pre-filled.',
+  phone: 'Opens your dialer — follow the script when they pick up.',
+}
+
 export const RELOCATION_TIMELINES = [
   'Ready to relocate immediately',
   'Within 1–3 months',

@@ -1,10 +1,11 @@
 import { politeFetch, robotsAllowed, sleep, errMsg } from '../_shared/ai.ts'
 import { corsHeaders } from '../_shared/cors.ts'
 
-// Contact discovery: politely crawl a company's official site for email +
-// WhatsApp channels. Emails found directly on the site are "found"; addresses
-// guessed from a name + common patterns are "inferred" and clearly flagged.
-// An optional verification step upgrades inferred addresses to "verified".
+// Contact discovery: politely crawl a company's official site for email,
+// WhatsApp and social (LinkedIn/Facebook/Instagram) channels. Emails found
+// directly on the site are "found"; addresses guessed from a name + common
+// patterns are "inferred" and clearly flagged. An optional verification step
+// upgrades inferred addresses to "verified".
 
 const COMMON_PATHS = ['', '/careers', '/contact', '/contact-us', '/about', '/about-us', '/team', '/join', '/jobs', '/career']
 
@@ -13,10 +14,31 @@ const MAILTO_RE = /mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/gi
 const WAME_RE = /(?:wa\.me\/)(\d{8,15})/gi
 const WAPI_RE = /(?:api\.whatsapp\.com\/send\?phone=)(\d{8,15})/gi
 const PHONE_RE = /\+\d{8,15}/g
+const LINKEDIN_RE = /https?:\/\/(?:www\.|ae\.)?linkedin\.com\/in\/[A-Za-z0-9._-]{1,80}/gi
+const FACEBOOK_RE = /https?:\/\/(?:www\.|m\.)?facebook\.com\/[A-Za-z0-9.]{3,80}/gi
+const INSTAGRAM_RE = /https?:\/\/(?:www\.)?instagram\.com\/[A-Za-z0-9._]{1,80}/gi
+
+const SOCIAL_SKIP = [
+  'linkedin.com/company',
+  'linkedin.com/posts',
+  'linkedin.com/share',
+  'linkedin.com/feed',
+  'facebook.com/share',
+  'facebook.com/sharer',
+  'facebook.com/login',
+  'facebook.com/groups',
+  'facebook.com/policy',
+  'instagram.com/explore',
+  'instagram.com/reel',
+  'instagram.com/p/',
+]
 
 type RawContact = {
   email?: string
   whatsapp_number?: string
+  linkedin_url?: string
+  facebook_url?: string
+  instagram_url?: string
   name?: string
   role_title?: string
   source_url?: string
@@ -75,6 +97,28 @@ function extractRawContacts(html: string, pageUrl: string): RawContact[] {
   }
   for (const num of was) {
     out.push({ whatsapp_number: `+${num}`, source_url: pageUrl })
+  }
+
+  // Social profile links. Attach to the first email contact on the page when
+  // possible so "HR Manager" and "their LinkedIn" stay one contact.
+  const social: Array<[keyof RawContact, RegExp]> = [
+    ['linkedin_url', LINKEDIN_RE],
+    ['facebook_url', FACEBOOK_RE],
+    ['instagram_url', INSTAGRAM_RE],
+  ]
+  for (const [key, re] of social) {
+    const seen = new Set<string>()
+    for (const m of html.matchAll(re)) {
+      const url = m[0].replace(/\/+$/, '')
+      if (seen.has(url) || SOCIAL_SKIP.some((s) => url.toLowerCase().includes(s))) continue
+      seen.add(url)
+      const target = out.find((c) => c.email && !c[key])
+      if (target) {
+        target[key] = url
+      } else {
+        out.push({ [key]: url, source_url: pageUrl })
+      }
+    }
   }
 
   // Person + role heuristics: "HR Manager", "Recruitment", "Store Manager" near a capitalised name.
@@ -147,15 +191,21 @@ Deno.serve(async (req) => {
         found.push(...extractRawContacts(html, url.toString()))
       }
       await sleep(400) // polite pacing
-      if (found.filter((c) => c.email || c.whatsapp_number).length >= 6) break
+      if (found.filter((c) => c.email || c.whatsapp_number || c.linkedin_url || c.facebook_url || c.instagram_url).length >= 8) break
     }
 
     // Deduplicate.
     const seenEmails = new Set<string>()
     const seenWas = new Set<string>()
+    const seenLinkedin = new Set<string>()
+    const seenFacebook = new Set<string>()
+    const seenInstagram = new Set<string>()
     const contacts: Array<{
       email?: string | null
       whatsapp_number?: string | null
+      linkedin_url?: string | null
+      facebook_url?: string | null
+      instagram_url?: string | null
       name?: string | null
       role_title?: string | null
       confidence: 'verified' | 'found' | 'inferred'
@@ -168,6 +218,9 @@ Deno.serve(async (req) => {
         seenEmails.add(c.email)
         contacts.push({
           email: c.email,
+          linkedin_url: c.linkedin_url ?? null,
+          facebook_url: c.facebook_url ?? null,
+          instagram_url: c.instagram_url ?? null,
           name: c.name ?? null,
           role_title: c.role_title ?? null,
           confidence: 'found',
@@ -178,11 +231,44 @@ Deno.serve(async (req) => {
         seenWas.add(c.whatsapp_number)
         contacts.push({
           whatsapp_number: c.whatsapp_number,
+          linkedin_url: c.linkedin_url ?? null,
+          facebook_url: c.facebook_url ?? null,
+          instagram_url: c.instagram_url ?? null,
           name: c.name ?? null,
           role_title: c.role_title ?? null,
           confidence: 'found',
           source_url: c.source_url ?? null,
           notes: 'WhatsApp number listed on the company website.',
+        })
+      } else if (c.linkedin_url && !seenLinkedin.has(c.linkedin_url)) {
+        seenLinkedin.add(c.linkedin_url)
+        contacts.push({
+          linkedin_url: c.linkedin_url,
+          name: c.name ?? null,
+          role_title: c.role_title ?? null,
+          confidence: 'found',
+          source_url: c.source_url ?? null,
+          notes: 'LinkedIn profile linked on the company website.',
+        })
+      } else if (c.facebook_url && !seenFacebook.has(c.facebook_url)) {
+        seenFacebook.add(c.facebook_url)
+        contacts.push({
+          facebook_url: c.facebook_url,
+          name: c.name ?? null,
+          role_title: c.role_title ?? null,
+          confidence: 'found',
+          source_url: c.source_url ?? null,
+          notes: 'Facebook page linked on the company website.',
+        })
+      } else if (c.instagram_url && !seenInstagram.has(c.instagram_url)) {
+        seenInstagram.add(c.instagram_url)
+        contacts.push({
+          instagram_url: c.instagram_url,
+          name: c.name ?? null,
+          role_title: c.role_title ?? null,
+          confidence: 'found',
+          source_url: c.source_url ?? null,
+          notes: 'Instagram page linked on the company website.',
         })
       }
     }

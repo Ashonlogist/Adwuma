@@ -9,9 +9,12 @@ import {
   Loader2,
   Mail,
   MessageCircle,
+  MessageSquare,
+  Phone,
   RefreshCw,
   Sparkles,
 } from 'lucide-react'
+import { FacebookIcon, InstagramIcon, LinkedinIcon } from '@/components/brand-icons'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -26,7 +29,7 @@ import { useAppState } from '@/hooks/use-app-state'
 import * as db from '@/lib/db'
 import * as ai from '@/lib/ai'
 import { formatSalary } from '@/lib/format'
-import type { Contact, ContactWithCompany, DraftedMessage, JobWithCompany } from '@/lib/types'
+import type { Channel, Contact, ContactWithCompany, DraftedMessage, JobWithCompany } from '@/lib/types'
 
 type Stage =
   | 'loading'
@@ -45,7 +48,7 @@ export function JobDraftPage() {
   const [discoveryStage, setDiscoveryStage] = useState<'idle' | 'running' | 'done'>('idle')
   const [contacts, setContacts] = useState<ContactWithCompany[]>([])
   const [selectedContactId, setSelectedContactId] = useState<string | null>(null)
-  const [channels, setChannels] = useState<('email' | 'whatsapp')[]>([])
+  const [channels, setChannels] = useState<Channel[]>([])
   const [drafts, setDrafts] = useState<DraftedMessage[]>([])
   const [saving, setSaving] = useState(false)
   const [stage, setStage] = useState<Stage>('loading')
@@ -155,6 +158,10 @@ export function JobDraftPage() {
   )
 
   const canDraft = Boolean(selectedContact) && channels.length > 0
+
+  function toggleChannel(channel: Channel) {
+    setChannels((c) => (c.includes(channel) ? c.filter((x) => x !== channel) : [...c, channel]))
+  }
 
   async function generateDrafts() {
     if (!profile || !job || !selectedContact) return
@@ -280,8 +287,8 @@ export function JobDraftPage() {
         {discoveryStage === 'idle' && (
           <div className="flex items-center justify-between gap-3">
             <p className="text-sm text-muted-foreground">
-              Fetch the company's careers/contact page (politely) and extract email and WhatsApp channels.
-              Inferred addresses are always flagged as unverified.
+              Fetch the company's careers/contact page (politely) and extract email, WhatsApp, SMS, phone and
+              LinkedIn/Facebook/Instagram channels. Inferred addresses are always flagged as unverified.
             </p>
             <Button onClick={discover}>
               <RefreshCw className="size-4" /> Discover contacts
@@ -321,6 +328,21 @@ export function JobDraftPage() {
                           <MessageCircle className="size-3.5" /> {c.whatsapp_number}
                         </span>
                       )}
+                      {c.linkedin_url && (
+                        <span className="flex items-center gap-1 text-muted-foreground">
+                          <LinkedinIcon className="size-3.5" /> LinkedIn
+                        </span>
+                      )}
+                      {c.facebook_url && (
+                        <span className="flex items-center gap-1 text-muted-foreground">
+                          <FacebookIcon className="size-3.5" /> Facebook
+                        </span>
+                      )}
+                      {c.instagram_url && (
+                        <span className="flex items-center gap-1 text-muted-foreground">
+                          <InstagramIcon className="size-3.5" /> Instagram
+                        </span>
+                      )}
                       {c.confidence === 'inferred' && (
                         <span className="text-xs text-amber-600">Email pattern was guessed — not confirmed.</span>
                       )}
@@ -347,7 +369,7 @@ export function JobDraftPage() {
             <div className="flex flex-wrap gap-2">
               <ChannelToggle
                 active={channels.includes('email')}
-                onClick={() => setChannels((c) => (c.includes('email') ? c.filter((x) => x !== 'email') : [...c, 'email']))}
+                onClick={() => toggleChannel('email')}
                 disabled={!selectedContact?.email}
                 icon={<Mail className="size-4" />}
                 label="Email"
@@ -355,11 +377,51 @@ export function JobDraftPage() {
               />
               <ChannelToggle
                 active={channels.includes('whatsapp')}
-                onClick={() => setChannels((c) => (c.includes('whatsapp') ? c.filter((x) => x !== 'whatsapp') : [...c, 'whatsapp']))}
+                onClick={() => toggleChannel('whatsapp')}
                 disabled={!selectedContact?.whatsapp_number}
                 icon={<MessageCircle className="size-4" />}
                 label="WhatsApp"
                 hint={selectedContact?.whatsapp_number ?? 'no WhatsApp found'}
+              />
+              <ChannelToggle
+                active={channels.includes('sms')}
+                onClick={() => toggleChannel('sms')}
+                disabled={!selectedContact?.whatsapp_number}
+                icon={<MessageSquare className="size-4" />}
+                label="SMS"
+                hint={selectedContact?.whatsapp_number ?? 'no phone number found'}
+              />
+              <ChannelToggle
+                active={channels.includes('phone')}
+                onClick={() => toggleChannel('phone')}
+                disabled={!selectedContact?.whatsapp_number}
+                icon={<Phone className="size-4" />}
+                label="Phone call"
+                hint={selectedContact?.whatsapp_number ?? 'no phone number found'}
+              />
+              <ChannelToggle
+                active={channels.includes('linkedin')}
+                onClick={() => toggleChannel('linkedin')}
+                disabled={!selectedContact?.linkedin_url}
+                icon={<LinkedinIcon className="size-4" />}
+                label="LinkedIn"
+                hint={selectedContact?.linkedin_url ?? 'no LinkedIn found'}
+              />
+              <ChannelToggle
+                active={channels.includes('facebook')}
+                onClick={() => toggleChannel('facebook')}
+                disabled={!selectedContact?.facebook_url}
+                icon={<FacebookIcon className="size-4" />}
+                label="Facebook"
+                hint={selectedContact?.facebook_url ?? 'no Facebook found'}
+              />
+              <ChannelToggle
+                active={channels.includes('instagram')}
+                onClick={() => toggleChannel('instagram')}
+                disabled={!selectedContact?.instagram_url}
+                icon={<InstagramIcon className="size-4" />}
+                label="Instagram"
+                hint={selectedContact?.instagram_url ?? 'no Instagram found'}
               />
             </div>
             {!selectedContact && <p className="text-sm text-muted-foreground">Select a contact above to enable channels.</p>}
@@ -474,6 +536,16 @@ function ChannelToggle({
   )
 }
 
+const CHANNEL_ICONS: Record<Channel, React.ReactNode> = {
+  email: <Mail className="size-4" />,
+  whatsapp: <MessageCircle className="size-4" />,
+  linkedin: <LinkedinIcon className="size-4" />,
+  facebook: <FacebookIcon className="size-4" />,
+  instagram: <InstagramIcon className="size-4" />,
+  sms: <MessageSquare className="size-4" />,
+  phone: <Phone className="size-4" />,
+}
+
 function DraftEditor({
   channel,
   subject,
@@ -481,7 +553,7 @@ function DraftEditor({
   onSubject,
   onBody,
 }: {
-  channel: 'email' | 'whatsapp'
+  channel: Channel
   subject: string | null
   body: string
   onSubject: (s: string) => void
@@ -490,8 +562,8 @@ function DraftEditor({
   return (
     <div className="rounded-lg border p-3">
       <div className="mb-2 flex items-center gap-2 text-sm font-medium">
-        {channel === 'email' ? <Mail className="size-4" /> : <MessageCircle className="size-4" />}
-        {channel === 'email' ? 'Email draft' : 'WhatsApp draft'}
+        {CHANNEL_ICONS[channel]}
+        {channel === 'email' ? 'Email draft' : channel === 'phone' ? 'Call script' : `${channel[0].toUpperCase()}${channel.slice(1)} draft`}
       </div>
       {channel === 'email' && subject != null && (
         <div className="space-y-1.5">
@@ -500,7 +572,7 @@ function DraftEditor({
         </div>
       )}
       <div className="mt-2 space-y-1.5">
-        <Label className="text-xs">Message</Label>
+        <Label className="text-xs">{channel === 'phone' ? 'Script' : 'Message'}</Label>
         <Textarea value={body} onChange={(e) => onBody(e.target.value)} rows={9} className="font-mono text-xs" />
       </div>
     </div>

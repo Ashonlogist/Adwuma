@@ -83,12 +83,17 @@ export type Job = {
 
 export type ContactConfidence = 'verified' | 'found' | 'inferred'
 
+export type Channel = 'email' | 'whatsapp' | 'linkedin' | 'facebook' | 'instagram' | 'sms' | 'phone'
+
 export type Contact = {
   id: string
   owner_id: string
   company_id: string | null
   email: string | null
   whatsapp_number: string | null
+  linkedin_url?: string | null
+  facebook_url?: string | null
+  instagram_url?: string | null
   name: string | null
   role_title: string | null
   confidence: ContactConfidence
@@ -113,7 +118,7 @@ export type Application = {
   job_id: string | null
   contact_id: string | null
   company_id: string | null
-  channel: 'email' | 'whatsapp'
+  channel: Channel
   draft_subject: string | null
   draft_body: string
   status: ApplicationStatus
@@ -181,7 +186,7 @@ export type RankedJobResult = {
 }
 
 export type DraftedMessage = {
-  channel: 'email' | 'whatsapp'
+  channel: Channel
   subject: string | null
   body: string
 }
@@ -189,6 +194,9 @@ export type DraftedMessage = {
 export type DiscoveredContactInput = {
   email?: string | null
   whatsapp_number?: string | null
+  linkedin_url?: string | null
+  facebook_url?: string | null
+  instagram_url?: string | null
   name?: string | null
   role_title?: string | null
   confidence: ContactConfidence

@@ -15,9 +15,11 @@ Deno.serve(async (req) => {
       'You write a short, polite follow-up message for a repair technician job seeker.',
       'Keep it brief and warm. Reference the role/company. Include a single low-friction call to action.',
       `The original was sent via ${application.channel}. Match that channel's register:`,
-      'whatsapp → conversational, no subject, no signature.',
       'email → has a subject line and a short signature.',
-      'Return ONLY valid JSON: {"channel":"email"|"whatsapp","subject":string|null,"body":string}.',
+      'whatsapp, sms → conversational, no subject, no signature.',
+      'linkedin, facebook, instagram → DM register, no subject, no signature.',
+      'phone → a short call script for when they pick up, no subject, no signature.',
+      'Return ONLY valid JSON: {"subject":string|null,"body":string}.',
     ].join('\n')
 
     const prompt = JSON.stringify(

@@ -9,6 +9,7 @@ import { mode } from './env'
 import type {
   ApplicationWithRelations,
   CandidateProfile,
+  Channel,
   Company,
   Contact,
   ContactWithCompany,
@@ -179,7 +180,7 @@ export async function discoverContacts(
 // ---------------------------------------------------------------------------
 
 export type DraftOptions = {
-  channels: ('email' | 'whatsapp')[]
+  channels: Channel[]
   speculative?: boolean
 }
 
@@ -216,7 +217,7 @@ const emailBody = (
   return { subject, body }
 }
 
-const whatsappBody = (
+const chatBody = (
   profile: CandidateProfile,
   job: Job | null,
   company: Company | null,
@@ -231,6 +232,20 @@ const whatsappBody = (
   return `${opening} I have ${years} years experience with ${skills}. I have a valid passport and I'm ready to relocate. Could I send you my CV? Happy to share repair photos too. Thank you!`
 }
 
+const callScript = (
+  profile: CandidateProfile,
+  job: Job | null,
+  company: Company | null,
+  speculative: boolean,
+): string => {
+  const companyName = company?.name ?? job?.company_name ?? 'your team'
+  const years = profile.years_experience ?? 0
+  const opening = speculative
+    ? `Hello, this is ${profile.full_name?.split(' ')[0] ?? 'a repair technician'} calling about ${companyName}.`
+    : `Hello, this is ${profile.full_name?.split(' ')[0] ?? 'a repair technician'} calling about the ${job!.title} role at ${companyName}.`
+  return `${opening} I have ${years} years of hands-on experience repairing phones, laptops and appliances, and I'm ready to relocate — my passport and paperwork are in order. Could we have a quick chat? I'm happy to send my CV and photos of repairs I've done. Thank you for your time.`
+}
+
 function draftMessagesLocal(
   profile: CandidateProfile,
   job: Job | null,
@@ -238,17 +253,25 @@ function draftMessagesLocal(
   options: DraftOptions,
 ): DraftedMessage[] {
   const company = contact?.company ?? null
+  const chatChannels: Channel[] = ['whatsapp', 'linkedin', 'facebook', 'instagram', 'sms']
   const messages: DraftedMessage[] = []
-  if (options.channels.includes('email')) {
-    const { subject, body } = emailBody(profile, job, company, contact, options.speculative ?? false)
-    messages.push({ channel: 'email', subject, body })
-  }
-  if (options.channels.includes('whatsapp')) {
-    messages.push({
-      channel: 'whatsapp',
-      subject: null,
-      body: whatsappBody(profile, job, company, options.speculative ?? false),
-    })
+  for (const channel of options.channels) {
+    if (channel === 'email') {
+      const { subject, body } = emailBody(profile, job, company, contact, options.speculative ?? false)
+      messages.push({ channel: 'email', subject, body })
+    } else if (chatChannels.includes(channel)) {
+      messages.push({
+        channel,
+        subject: null,
+        body: chatBody(profile, job, company, options.speculative ?? false),
+      })
+    } else if (channel === 'phone') {
+      messages.push({
+        channel: 'phone',
+        subject: null,
+        body: callScript(profile, job, company, options.speculative ?? false),
+      })
+    }
   }
   return messages
 }
@@ -284,11 +307,19 @@ function draftFollowUpLocal(
   const role = application.job?.title ?? 'the role we discussed'
   const first = application.contact?.name?.split(' ')[0]
   const greeting = first ? `Hi ${first},` : 'Hello,'
-  if (application.channel === 'whatsapp') {
+  const chatChannels: Channel[] = ['whatsapp', 'linkedin', 'facebook', 'instagram', 'sms']
+  if (chatChannels.includes(application.channel)) {
     return {
-      channel: 'whatsapp',
+      channel: application.channel,
       subject: null,
       body: `${greeting} I just wanted to follow up on my application for ${role} at ${company}. I remain very interested and happy to jump on a call or send anything else you need. Thank you!`,
+    }
+  }
+  if (application.channel === 'phone') {
+    return {
+      channel: 'phone',
+      subject: null,
+      body: `Hello, this is ${profile.full_name?.split(' ')[0] ?? 'a repair technician'}. I called recently about the ${role} role at ${company} — I just wanted to check if there's an update. I'm still very interested and ready to send anything you need. Thank you!`,
     }
   }
   return {

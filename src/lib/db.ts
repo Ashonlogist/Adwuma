@@ -27,6 +27,7 @@ import type {
   Application,
   ApplicationWithRelations,
   CandidateProfile,
+  Channel,
   Company,
   Contact,
   ContactWithCompany,
@@ -609,7 +610,7 @@ export type NewApplication = {
   job_id: string | null
   contact_id: string | null
   company_id: string | null
-  channel: 'email' | 'whatsapp'
+  channel: Channel
   draft_subject: string | null
   draft_body: string
 }
