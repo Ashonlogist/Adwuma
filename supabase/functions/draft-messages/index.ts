@@ -15,10 +15,10 @@ Deno.serve(async (req) => {
 
     const system = [
       'You write outreach messages for Adwuma, a personal job-search assistant.',
-      'You write for ONE real job seeker: a repair technician (phones, laptops, appliances) with a valid Ghanaian passport, willing to relocate.',
+      'You write for ONE real job seeker described in the candidate profile below — use their actual profession, skills and experience, never a preset persona.',
       'Style: short, specific, human. Real words, not corporate boilerplate. Never invent experience, certifications, or facts not present in the candidate profile.',
       'Refer to the actual role and company by name. Use the contact name/role if provided, else address the team.',
-      'End with one low-friction call to action (e.g. "happy to send my CV or repair photos").',
+      'End with one low-friction call to action (e.g. "happy to send my CV or portfolio").',
       'Channel guidance — write exactly one message per requested channel:',
       'email → a strong subject line and a short signature block.',
       'whatsapp → noticeably short and conversational, NO subject, no signature.',

@@ -70,17 +70,15 @@ function rankJobsLocal(profile: CandidateProfile, jobs: Job[]): RankedJobResult[
       score += 12
     }
     if (profile.open_to_any_country) score += 5
-    if (/mobile|phone|laptop|appliance|electronics|repair|technician|service center/i.test(text)) {
-      score += 6
-    }
     score = Math.max(0, Math.min(100, score))
     const strong = score >= 75
     const mid = score >= 55
+    const trade = (profile.primary_trade ?? 'your profession').toLowerCase()
     const rationale = strong
-      ? 'Strong match: directly relevant repair work and country aligns with your targets.'
+      ? `Strong match: directly relevant to ${trade} and the country aligns with your targets.`
       : mid
-        ? 'Partial match: some relevant repair skills but the role drifts from your core strengths.'
-        : 'Weak match: role is outside your electronics/appliance repair profile.'
+        ? 'Partial match: some relevant skills but the role drifts from your core strengths.'
+        : `Weak match: role is outside your ${profile.primary_trade ?? 'profession'} profile.`
     const final = DEMO_SCORES[i % DEMO_SCORES.length]
     return { job_id: job.id, score: final, rationale }
   })
@@ -108,11 +106,11 @@ export async function scoreSingleJob(
 function suggestBioLocal(profile: CandidateProfile): string {
   const years = profile.years_experience ?? 'several'
   const skills = profile.skills.slice(0, 3).join(', ')
-  const brands = profile.brands.slice(0, 3).join(', ')
+  const trade = profile.primary_trade ?? 'a skilled professional'
   const loc = profile.open_to_any_country
     ? 'and I am open to relocating anywhere for the right role'
     : `and I am targeting ${profile.target_countries.slice(0, 3).join(', ')}`
-  return `Electronics technician with ${years} years repairing phones, laptops and home appliances — I work at component level, so I diagnose fast and fix right the first time. I have hands-on experience with ${brands || 'major brands'} (${skills}) and I keep customers happy with clear communication. Based in Ghana with a valid passport, ${loc}.`
+  return `${profile.full_name?.split(' ')[0] ?? 'I'} am a ${trade} with ${years} years of hands-on experience. Day to day I work with ${skills || 'a wide range of responsibilities'} and I take pride in delivering solid, reliable results with clear communication. Based in Ghana with a valid passport, ${loc}.`
 }
 
 export async function suggestBio(profile: CandidateProfile): Promise<string> {
@@ -202,17 +200,17 @@ const emailBody = (
     ? `I am reaching out because ${companyName} is exactly the kind of place I have been looking for. Even though I don't see a listed opening right now, I wanted to introduce myself before the next one comes up.`
     : `I saw ${companyName}'s posting for "${job!.title}" and wanted to apply directly to you.`
 
-  const pitch = `I am a ${profile.primary_trade ?? 'repair technician'} with ${years} years of hands-on experience. I work at component level, and day-to-day I am ${topSkills.join(', ')}. I have worked on ${brands.length ? brands.join(', ') : 'major brands'} and I take pride in fixing things right the first time.`
+  const pitch = `I am a ${profile.primary_trade ?? 'skilled professional'} with ${years} years of hands-on experience. My key strengths are ${topSkills.join(', ')}${brands.length ? `, and I am experienced with ${brands.join(', ')}` : ''}. I take pride in doing solid, reliable work and being easy to work with.`
 
   const logistics = `I hold a valid ${passport} passport${profile.passport_expiry ? ` (valid until ${profile.passport_expiry})` : ''} and can relocate quickly for the right role.`
 
-  const cta = `I would be happy to send my CV and examples of repairs I have done — including before-and-after photos. What would be the best way to share those with you?`
+  const cta = `I would be happy to send my CV and any examples of my work or portfolio. What would be the best way to share those with you?`
 
   const subject = speculative
-    ? `${profile.primary_trade ?? 'Repair technician'} open to work with ${companyName}`
+    ? `${profile.primary_trade ?? 'Professional'} open to work with ${companyName}`
     : `Application: ${job!.title} — ${years} years experience, ready to relocate`
 
-  const body = `Dear ${first},\n\n${intro}\n\n${pitch}\n\n${logistics}\n\n${cta}\n\nBest regards,\n${profile.full_name ?? 'Repair technician'}\n${profile.phone ?? ''}\n${profile.email ?? ''}`
+  const body = `Dear ${first},\n\n${intro}\n\n${pitch}\n\n${logistics}\n\n${cta}\n\nBest regards,\n${profile.full_name ?? 'Job seeker'}\n${profile.phone ?? ''}\n${profile.email ?? ''}`
 
   return { subject, body }
 }
@@ -227,9 +225,9 @@ const chatBody = (
   const years = profile.years_experience ?? 0
   const skills = profile.skills.slice(0, 2).join(' and ')
   const opening = speculative
-    ? `Hello! I'm ${profile.full_name?.split(' ')[0] ?? 'a repair technician'} from Ghana — I repair phones, laptops and appliances and I wanted to reach out to ${companyName} directly.`
+    ? `Hello! I'm ${profile.full_name?.split(' ')[0] ?? 'a job seeker'} from Ghana — I'm a ${profile.primary_trade ?? 'skilled professional'} and I wanted to reach out to ${companyName} directly.`
     : `Hello! I saw ${companyName} is hiring for ${job!.title}.`
-  return `${opening} I have ${years} years experience with ${skills}. I have a valid passport and I'm ready to relocate. Could I send you my CV? Happy to share repair photos too. Thank you!`
+  return `${opening} I have ${years} years experience with ${skills}. I have a valid passport and I'm ready to relocate. Could I send you my CV? Happy to share examples of my work too. Thank you!`
 }
 
 const callScript = (
@@ -241,9 +239,9 @@ const callScript = (
   const companyName = company?.name ?? job?.company_name ?? 'your team'
   const years = profile.years_experience ?? 0
   const opening = speculative
-    ? `Hello, this is ${profile.full_name?.split(' ')[0] ?? 'a repair technician'} calling about ${companyName}.`
-    : `Hello, this is ${profile.full_name?.split(' ')[0] ?? 'a repair technician'} calling about the ${job!.title} role at ${companyName}.`
-  return `${opening} I have ${years} years of hands-on experience repairing phones, laptops and appliances, and I'm ready to relocate — my passport and paperwork are in order. Could we have a quick chat? I'm happy to send my CV and photos of repairs I've done. Thank you for your time.`
+    ? `Hello, this is ${profile.full_name?.split(' ')[0] ?? 'a job seeker'} calling about ${companyName}.`
+    : `Hello, this is ${profile.full_name?.split(' ')[0] ?? 'a job seeker'} calling about the ${job!.title} role at ${companyName}.`
+  return `${opening} I have ${years} years of hands-on experience as a ${profile.primary_trade ?? 'professional'}, and I'm ready to relocate — my passport and paperwork are in order. Could we have a quick chat? I'm happy to send my CV and examples of my work. Thank you for your time.`
 }
 
 function draftMessagesLocal(
@@ -319,13 +317,13 @@ function draftFollowUpLocal(
     return {
       channel: 'phone',
       subject: null,
-      body: `Hello, this is ${profile.full_name?.split(' ')[0] ?? 'a repair technician'}. I called recently about the ${role} role at ${company} — I just wanted to check if there's an update. I'm still very interested and ready to send anything you need. Thank you!`,
+      body: `Hello, this is ${profile.full_name?.split(' ')[0] ?? 'a job seeker'}. I called recently about the ${role} role at ${company} — I just wanted to check if there's an update. I'm still very interested and ready to send anything you need. Thank you!`,
     }
   }
   return {
     channel: 'email',
     subject: `Following up: ${role}`,
-    body: `${greeting}\n\nI wrote to you recently about the ${role} position at ${company}. I know you are busy, but I wanted to make sure my application didn't slip through, since I remain very interested in joining your team.\n\nI am happy to provide references or any further details.\n\nBest regards,\n${profile.full_name ?? 'Repair technician'}\n${profile.phone ?? ''}`,
+    body: `${greeting}\n\nI wrote to you recently about the ${role} position at ${company}. I know you are busy, but I wanted to make sure my application didn't slip through, since I remain very interested in joining your team.\n\nI am happy to provide references or any further details.\n\nBest regards,\n${profile.full_name ?? 'Job seeker'}\n${profile.phone ?? ''}`,
   }
 }
 

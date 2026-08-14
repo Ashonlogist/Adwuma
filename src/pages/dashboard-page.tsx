@@ -146,7 +146,7 @@ export function DashboardPage() {
             <NextAction
               done={false}
               label="Add target companies"
-              hint="Repair chains worth a direct, speculative note."
+              hint="Companies worth a direct, speculative note."
               to="/targets"
             />
           </CardContent>

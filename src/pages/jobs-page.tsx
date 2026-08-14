@@ -386,8 +386,8 @@ function JobCard({
 
 function termPriority(t: string): number {
   let p = 0
-  if (/repair|technician|tech|engineer|maintenance|diagnostic|install|fix|soldering|component|screen|battery/.test(t)) p += 3
-  if (/manager|recruit|general|security|warehouse|customer|driver|admin/.test(t)) p -= 2
+  if (/engineer|driver|nurse|accountant|welder|electrician|plumber|cook|chef|teacher|sales|manager|technician|assistant|operator/.test(t)) p += 2
+  if (/experience|skills|good|great|work|job|general|other|misc/.test(t)) p -= 3
   if (t.length > 10) p -= 1
   return p
 }
@@ -401,7 +401,7 @@ function FindJobsDialog({ onAdded }: { onAdded: () => void }) {
       .map((s) => s.trim().toLowerCase())
     const sorted = [...new Set(pool)].sort((a, b) => termPriority(b) - termPriority(a)).slice(0, 6)
     const orTerms = sorted.map((s) => s.slice(0, 32))
-    const display = sorted.slice(0, 3).join(' ') || 'repair technician'
+    const display = sorted.slice(0, 3).join(' ') || 'job'
     return { orTerms, display }
   }, [profile])
   const [q, setQ] = useState(() => defaultTerms.display)
@@ -511,7 +511,7 @@ function FindJobsDialog({ onAdded }: { onAdded: () => void }) {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && run()}
-              placeholder="mobile phone repair technician"
+              placeholder="e.g. electrician, nurse, accountant"
             />
           </div>
           <div className="space-y-2">
@@ -675,11 +675,11 @@ function AddJobDialog({ onAdded }: { onAdded: (jobId: string) => void }) {
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="job-title">Job title *</Label>
-              <Input id="job-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Mobile Phone Repair Technician" />
+              <Input id="job-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Electrician, Nurse, Driver" />
             </div>
             <div className="space-y-2">
               <Label htmlFor="job-company">Company *</Label>
-              <Input id="job-company" value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Acme Repairs" />
+              <Input id="job-company" value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Acme Ltd" />
             </div>
             <div className="space-y-2">
               <Label htmlFor="job-location">Location</Label>

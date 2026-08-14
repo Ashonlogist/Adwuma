@@ -31,11 +31,11 @@ type Profile = {
   skills?: string[] | null
 }
 
-/** Ranks profile terms so craft-like phrases win over generic ones. */
+/** Ranks profile terms so profession-like phrases win over generic ones. */
 function termPriority(t: string): number {
   let p = 0
-  if (/repair|technician|tech|engineer|maintenance|diagnostic|install|fix|soldering|component|screen|battery/.test(t)) p += 3
-  if (/manager|recruit|general|security|warehouse|customer|driver|admin/.test(t)) p -= 2
+  if (/engineer|driver|nurse|accountant|welder|electrician|plumber|cook|chef|teacher|sales|manager|technician|assistant|operator/.test(t)) p += 2
+  if (/experience|skills|good|great|work|job|general|other|misc/.test(t)) p -= 3
   if (t.length > 10) p -= 1
   return p
 }
@@ -43,7 +43,7 @@ function termPriority(t: string): number {
 /**
  * Builds an Adzuna "what_or" (OR) query from the profile. Adzuna treats a plain
  * multi-word "what" as AND across every word, so a long profile string matches
- * nothing — the feed needs short craft terms joined with commas instead.
+ * nothing — the feed needs short role terms joined with commas instead.
  */
 function buildOrQuery(profile?: Profile | null): string {
   const pool = [profile?.primary_trade, ...(profile?.skills ?? [])]
@@ -52,7 +52,7 @@ function buildOrQuery(profile?: Profile | null): string {
   const terms = [...new Set(pool)]
     .sort((a, b) => termPriority(b) - termPriority(a))
     .slice(0, 6)
-  if (terms.length === 0) return 'repair technician'
+  if (terms.length === 0) return 'job'
   return terms.join(',')
 }
 

@@ -465,7 +465,7 @@ export function SettingsPage() {
                     <Input
                       value={draft.title}
                       onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                      placeholder="e.g. Component-level repair training"
+                      placeholder="e.g. Certification or training you completed"
                     />
                   </div>
                   <div className="space-y-1 sm:col-span-2">

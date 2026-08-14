@@ -9,9 +9,9 @@ export async function rankJobResults(
   jobs: Array<{ id: string; title?: string; company_name?: string; location?: string | null; country?: string | null; description?: string | null; salary_min?: number | null }>,
 ): Promise<Array<{ job_id: string; score: number; rationale: string }>> {
   const system = [
-    'You are the relevance engine of Adwuma, a personal job-search assistant for one technician.',
+    'You are the relevance engine of Adwuma, a personal job-search assistant for one job seeker.',
     'Score each job 0-100 for how good a fit it is for the given candidate profile.',
-    'Consider: direct skill match, brands the candidate works on, target countries, visa/logistics, and how much the role uses the candidate\'s craft.',
+    'Consider: direct skill and profession match, tools/software the candidate knows, target countries, visa/logistics, and how much the role uses the candidate\'s expertise.',
     'Return ONLY valid JSON: an array of objects {"job_id": string, "score": number, "rationale": string}.',
     'Keep every rationale to ONE short sentence (max 120 characters).',
     'No preamble, no markdown fences, nothing else.',

@@ -226,9 +226,9 @@ export function ProfilePage() {
                 name="primary_trade"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Primary trade *</FormLabel>
+                    <FormLabel>Job title / profession *</FormLabel>
                     <FormControl>
-                      <Input {...field} placeholder="Electronics & appliance repair technician" />
+                      <Input {...field} placeholder="e.g. Electrician, Nurse, Accountant, Driver" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -320,7 +320,7 @@ export function ProfilePage() {
                 name="skills"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Skills / what you can repair</FormLabel>
+                    <FormLabel>Key skills</FormLabel>
                     <FormControl>
                       <TagInput value={field.value} onChange={field.onChange} suggestions={DEFAULT_SKILL_TAGS} />
                     </FormControl>
@@ -332,7 +332,7 @@ export function ProfilePage() {
                 name="brands"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Brands you work on</FormLabel>
+                    <FormLabel>Tools, software & brands</FormLabel>
                     <FormControl>
                       <TagInput value={field.value} onChange={field.onChange} suggestions={DEFAULT_BRANDS} />
                     </FormControl>
@@ -505,7 +505,7 @@ export function ProfilePage() {
                 render={({ field }) => (
                   <FormItem>
                     <FormControl>
-                      <Textarea {...field} rows={5} placeholder="Short, human, specific — who you are as a repair person." />
+                      <Textarea {...field} rows={5} placeholder="Short, human, specific — who you are as a professional." />
                     </FormControl>
                   </FormItem>
                 )}
@@ -521,14 +521,14 @@ export function ProfilePage() {
             <CardHeader>
               <CardTitle>Portfolio</CardTitle>
               <CardDescription>
-                Notable repairs and before/after work — referenced in outreach when relevant.
+                Career highlights and examples of your work — referenced in outreach when relevant.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               {portfolio.fields.map((f, i) => (
                 <div key={f.id} className="rounded-lg border p-3">
                   <div className="flex items-end gap-2">
-                    <Input className="flex-1" placeholder="Title, e.g. Motherboard-level iPhone repair" {...form.register(`portfolio.${i}.title`)} />
+                    <Input className="flex-1" placeholder="Title, e.g. Project or role you are proud of" {...form.register(`portfolio.${i}.title`)} />
                     <Input className="w-56" placeholder="Photo URL (optional)" {...form.register(`portfolio.${i}.image_url`)} />
                     <Button type="button" variant="ghost" size="icon" onClick={() => portfolio.remove(i)}>
                       <Trash2 className="size-4" />

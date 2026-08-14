@@ -12,7 +12,7 @@ Deno.serve(async (req) => {
     }
 
     const system = [
-      'You write a short, polite follow-up message for a repair technician job seeker.',
+      'You write a short, polite follow-up message for a job seeker on Adwuma.',
       'Keep it brief and warm. Reference the role/company. Include a single low-friction call to action.',
       `The original was sent via ${application.channel}. Match that channel's register:`,
       'email → has a subject line and a short signature.',

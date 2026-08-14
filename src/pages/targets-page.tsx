@@ -84,7 +84,7 @@ export function TargetsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Target Companies"
-        description="Repair chains and service centers worth a direct, speculative outreach — even with no open posting."
+        description="Companies and employers worth a direct, speculative outreach — even with no open posting."
         actions={
           <Button onClick={() => setAddOpen(true)}>
             <Plus className="size-4" /> Add target
@@ -226,7 +226,7 @@ function AddTargetDialog({
         <DialogHeader>
           <DialogTitle>Add a target company</DialogTitle>
           <DialogDescription>
-            Small repair chains and authorized service centers that are the best fit for direct outreach.
+            Companies and employers that fit your profile — reach out to them directly even without a listed opening.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">

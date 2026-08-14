@@ -8,7 +8,7 @@ Deno.serve(async (req) => {
   try {
     const { profile } = await req.json()
     const system = [
-      'You write the personal bio for a repair technician job seeker.',
+      'You write the personal bio for a job seeker on Adwuma (any profession — use the candidate profile below).',
       'Return ONE short paragraph (120-200 words), plain text, no preamble, no markdown.',
       'Write like a real person, not a cover letter. Mention concrete skills and the readiness to relocate.',
       'Do not invent facts not present in the profile.',
