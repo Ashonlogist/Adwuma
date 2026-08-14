@@ -85,6 +85,7 @@ async function pushAll() {
   await git.push({
     fs,
     dir,
+    http,
     url: gitUrl,
     ref: branch,
     onAuth: () => ({ username: token, password: 'x-oauth-basic' }),
