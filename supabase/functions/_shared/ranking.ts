@@ -1,7 +1,7 @@
 // Shared ranking logic used by the HTTP rank-jobs function AND by the
 // scheduled ingestion functions (so newly ingested jobs get scored right away).
 
-import { callClaude, parseJson } from './ai.ts'
+import { callClaude, parseJson, errMsg } from './ai.ts'
 import { getSupabaseAdmin } from './supabase.ts'
 
 export async function rankJobResults(
@@ -77,4 +77,17 @@ export async function scorePendingJobs(ownerId: string): Promise<number> {
       .eq('owner_id', ownerId)
   }
   return results.length
+}
+
+/**
+ * Like scorePendingJobs but never throws: if the AI provider is rate-limited or
+ * unavailable, jobs simply stay "pending" and get scored on the next run.
+ */
+export async function scorePendingJobsSafe(ownerId: string): Promise<number> {
+  try {
+    return await scorePendingJobs(ownerId)
+  } catch (err) {
+    console.error(`scorePendingJobs failed for ${ownerId}`, errMsg(err))
+    return 0
+  }
 }

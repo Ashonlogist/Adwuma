@@ -2,7 +2,7 @@
 // (e.g. company career feeds). Lightweight regex parsing — no heavy XML deps.
 
 import { getSupabaseAdmin } from '../_shared/supabase.ts'
-import { scorePendingJobs } from '../_shared/ranking.ts'
+import { scorePendingJobsSafe } from '../_shared/ranking.ts'
 import { isScheduledRequest } from '../_shared/guard.ts'
 import { getUserFromRequest } from '../_shared/auth.ts'
 import { corsHeaders } from '../_shared/cors.ts'
@@ -99,7 +99,7 @@ Deno.serve(async (req) => {
           console.error(`RSS ingest failed for ${feed.url}`, errMsg(err))
         }
       }
-      await scorePendingJobs(config.owner_id)
+      await scorePendingJobsSafe(config.owner_id)
     }
 
     return new Response(JSON.stringify({ ingested: totalIngested }), {

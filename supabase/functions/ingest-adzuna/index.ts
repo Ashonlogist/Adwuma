@@ -1,11 +1,13 @@
 // Scheduled ingestion from the Adzuna public API (official, free, ToS-sanctioned).
-// Config (app_id/app_key/countries) lives in the app_config.sources row per
-// owner; keys must be set in Edge Function env as ADZUNA_APP_ID / ADZUNA_APP_KEY.
+// Searches with terms derived from each owner's candidate profile, so the feed
+// fills with roles that actually match the user. Sources can be configured in
+// app_config.sources (per owner); users without a saved config get sensible
+// defaults. Adzuna keys live in Edge Function env as ADZUNA_APP_ID/ADZUNA_APP_KEY.
 //
 // Newly inserted jobs are scored immediately against the owner's profile.
 
 import { getSupabaseAdmin } from '../_shared/supabase.ts'
-import { scorePendingJobs } from '../_shared/ranking.ts'
+import { scorePendingJobsSafe } from '../_shared/ranking.ts'
 import { isScheduledRequest } from '../_shared/guard.ts'
 import { getUserFromRequest } from '../_shared/auth.ts'
 import { corsHeaders } from '../_shared/cors.ts'
@@ -13,8 +15,50 @@ import { errMsg } from '../_shared/ai.ts'
 
 const ADZUNA_API = 'https://api.adzuna.com/v1/api/jobs'
 
-async function fetchAdzunaPage(appId: string, appKey: string, country: string, page = 1) {
-  const url = `${ADZUNA_API}/${country}/search/${page}?app_id=${appId}&app_key=${appKey}&results_per_page=50&content-type=application/json&sort_by=date`
+// Adzuna's currently supported country codes (verified against their API).
+const ALL_COUNTRIES = [
+  'at', 'au', 'be', 'br', 'ca', 'ch', 'de', 'es', 'fr', 'gb',
+  'in', 'it', 'mx', 'nl', 'nz', 'pl', 'sg', 'us', 'za',
+]
+
+// Used when a user has a profile but hasn't saved an app_config yet — matches
+// the defaults the client hands back in settings.
+const DEFAULT_COUNTRIES = ['gb', 'de', 'pl', 'nl', 'es', 'ca', 'nz', 'sg', 'za']
+
+type Profile = {
+  owner_id: string
+  primary_trade?: string | null
+  skills?: string[] | null
+}
+
+/** Ranks profile terms so craft-like phrases win over generic ones. */
+function termPriority(t: string): number {
+  let p = 0
+  if (/repair|technician|tech|engineer|maintenance|diagnostic|install|fix|soldering|component|screen|battery/.test(t)) p += 3
+  if (/manager|recruit|general|security|warehouse|customer|driver|admin/.test(t)) p -= 2
+  if (t.length > 10) p -= 1
+  return p
+}
+
+/**
+ * Builds an Adzuna "what_or" (OR) query from the profile. Adzuna treats a plain
+ * multi-word "what" as AND across every word, so a long profile string matches
+ * nothing — the feed needs short craft terms joined with commas instead.
+ */
+function buildOrQuery(profile?: Profile | null): string {
+  const pool = [profile?.primary_trade, ...(profile?.skills ?? [])]
+    .filter((s): s is string => typeof s === 'string' && s.trim().length >= 3)
+    .map((s) => s.trim().toLowerCase().slice(0, 32))
+  const terms = [...new Set(pool)]
+    .sort((a, b) => termPriority(b) - termPriority(a))
+    .slice(0, 6)
+  if (terms.length === 0) return 'repair technician'
+  return terms.join(',')
+}
+
+async function fetchAdzunaPage(appId: string, appKey: string, country: string, orQuery: string, page = 1) {
+  let url = `${ADZUNA_API}/${country}/search/${page}?app_id=${appId}&app_key=${appKey}&results_per_page=50&content-type=application/json&sort_by=date`
+  if (orQuery) url += `&what_or=${encodeURIComponent(orQuery)}`
   const res = await fetch(url)
   if (!res.ok) throw new Error(`Adzuna ${country} HTTP ${res.status}`)
   return res.json()
@@ -30,10 +74,22 @@ Deno.serve(async (req) => {
   try {
     const sb = getSupabaseAdmin()
 
-    let query = sb.from('app_config').select('*')
-    if (user) query = query.eq('owner_id', user.id)
-    const { data: configs } = await query
-    if (!configs) return new Response(JSON.stringify({ ingested: 0 }), { headers: corsHeaders })
+    let profilesQuery = sb.from('candidate_profile').select('owner_id, primary_trade, skills')
+    let configsQuery = sb.from('app_config').select('*')
+    if (user) {
+      profilesQuery = profilesQuery.eq('owner_id', user.id)
+      configsQuery = configsQuery.eq('owner_id', user.id)
+    }
+    const [{ data: profiles }, { data: configs }] = await Promise.all([profilesQuery, configsQuery])
+    const profileList = (profiles ?? []) as Profile[]
+    const configList = (configs ?? []) as Array<{
+      owner_id: string
+      sources?: Array<{ type: string; enabled?: boolean; config?: { countries?: string[] } }>
+    }>
+
+    const configByOwner = new Map(configList.map((c) => [c.owner_id, c]))
+    const profileByOwner = new Map(profileList.map((p) => [p.owner_id, p]))
+    const owners = new Set([...configByOwner.keys(), ...profileByOwner.keys()])
 
     const appId = Deno.env.get('ADZUNA_APP_ID')
     const appKey = Deno.env.get('ADZUNA_APP_KEY')
@@ -46,13 +102,26 @@ Deno.serve(async (req) => {
 
     let totalIngested = 0
 
-    for (const config of configs) {
-      const source = (config.sources ?? []).find((s: { type: string; enabled?: boolean }) => s.type === 'adzuna')
-      if (!source?.enabled) continue
-      const countries = (source.config?.countries as string[] | undefined) ?? []
+    for (const ownerId of owners) {
+      const config = configByOwner.get(ownerId)
+      const profile = profileByOwner.get(ownerId)
+
+      let countries: string[] | null = null
+      if (config) {
+        const source = (config.sources ?? []).find((s) => s.type === 'adzuna')
+        if (!source?.enabled) continue
+        countries = (source.config?.countries as string[] | undefined) ?? []
+        if (countries.length === 0) continue
+      } else {
+        // No saved config — default Adzuna on so the feed fills automatically.
+        countries = [...DEFAULT_COUNTRIES]
+      }
+
+      const orQuery = buildOrQuery(profile)
       for (const country of countries) {
+        if (!ALL_COUNTRIES.includes(country)) continue
         try {
-          const data = await fetchAdzunaPage(appId, appKey, country)
+          const data = await fetchAdzunaPage(appId, appKey, country, orQuery)
           const results: unknown[] = data?.results ?? []
           for (const raw of results) {
             const r = raw as {
@@ -71,7 +140,7 @@ Deno.serve(async (req) => {
             const now = new Date().toISOString()
             const { error } = await sb.from('jobs').upsert(
               {
-                owner_id: config.owner_id,
+                owner_id: ownerId,
                 title: r.title.slice(0, 300),
                 company_name: r.company.display_name.slice(0, 200),
                 location: r.location?.display_name ?? null,
@@ -97,7 +166,7 @@ Deno.serve(async (req) => {
           console.error(`Adzuna ingest failed for ${country}`, errMsg(err))
         }
       }
-      await scorePendingJobs(config.owner_id)
+      await scorePendingJobsSafe(ownerId)
     }
 
     return new Response(JSON.stringify({ ingested: totalIngested }), {

@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
     )
   }
 
-  let body: { q?: string; countries?: string[]; all?: boolean; limit?: number }
+  let body: { q?: string; orTerms?: string[]; countries?: string[]; all?: boolean; limit?: number }
   try {
     body = await req.json()
   } catch {
@@ -86,7 +86,15 @@ Deno.serve(async (req) => {
       ? body.countries.filter((c) => /^[a-z]{2}$/i.test(c)).map((c) => c.toLowerCase())
       : []
   const limit = Math.min(Math.max(Number(body.limit) || 20, 1), 50)
-  if (!q) {
+  // Profile-derived terms use OR semantics ("what_or"); a hand-typed query uses
+  // AND ("what"). Both are optional but at least one must be present.
+  const orTerms = Array.isArray(body.orTerms)
+    ? body.orTerms
+        .map((t) => String(t).trim().toLowerCase().slice(0, 32))
+        .filter(Boolean)
+        .slice(0, 6)
+    : []
+  if (!q && orTerms.length === 0) {
     return new Response(JSON.stringify({ error: 'query is required' }), { status: 400, headers: corsHeaders })
   }
   if (countries.length === 0) {
@@ -96,7 +104,9 @@ Deno.serve(async (req) => {
   const chunks = await Promise.all(
     countries.map(async (country): Promise<Candidate[]> => {
       try {
-        const url = `${ADZUNA_API}/${country}/search/1?app_id=${encodeURIComponent(appId)}&app_key=${encodeURIComponent(appKey)}&what=${encodeURIComponent(q)}&results_per_page=20&content-type=application/json&sort_by=relevance`
+        let url = `${ADZUNA_API}/${country}/search/1?app_id=${encodeURIComponent(appId)}&app_key=${encodeURIComponent(appKey)}&results_per_page=20&content-type=application/json&sort_by=relevance`
+        if (q) url += `&what=${encodeURIComponent(q)}`
+        if (orTerms.length) url += `&what_or=${encodeURIComponent(orTerms.join(','))}`
         const res = await fetch(url)
         if (!res.ok) {
           console.error(`Adzuna ${country} search HTTP ${res.status}`)

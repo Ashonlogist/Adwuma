@@ -335,13 +335,27 @@ function JobCard({
 // Find & add job dialogs
 // ---------------------------------------------------------------------------
 
+function termPriority(t: string): number {
+  let p = 0
+  if (/repair|technician|tech|engineer|maintenance|diagnostic|install|fix|soldering|component|screen|battery/.test(t)) p += 3
+  if (/manager|recruit|general|security|warehouse|customer|driver|admin/.test(t)) p -= 2
+  if (t.length > 10) p -= 1
+  return p
+}
+
 function FindJobsDialog({ onAdded }: { onAdded: () => void }) {
   const { profile, config } = useAppState()
   const navigate = useNavigate()
-  const [q, setQ] = useState(() => {
-    if (!profile) return 'repair technician'
-    return [profile.primary_trade, ...profile.skills.slice(0, 3)].filter(Boolean).join(' ')
-  })
+  const defaultTerms = useMemo(() => {
+    const pool = [profile?.primary_trade, ...(profile?.skills ?? [])]
+      .filter((s): s is string => typeof s === 'string' && s.trim().length >= 3)
+      .map((s) => s.trim().toLowerCase())
+    const sorted = [...new Set(pool)].sort((a, b) => termPriority(b) - termPriority(a)).slice(0, 6)
+    const orTerms = sorted.map((s) => s.slice(0, 32))
+    const display = sorted.slice(0, 3).join(' ') || 'repair technician'
+    return { orTerms, display }
+  }, [profile])
+  const [q, setQ] = useState(() => defaultTerms.display)
   const [countries, setCountries] = useState(() => {
     const adzuna = config?.sources.find((s) => s.type === 'adzuna')
     const list = (adzuna?.config.countries as string[] | undefined) ?? []
@@ -375,7 +389,10 @@ function FindJobsDialog({ onAdded }: { onAdded: () => void }) {
     setFinding(true)
     setResults([])
     try {
-      const candidates = await db.searchJobs(terms, countryList, 20, allCountries)
+      // A hand-typed query is used as-is (AND); the untouched profile default
+      // broadens into OR terms so the feed isn't limited to one exact phrase.
+      const orTerms = terms === defaultTerms.display ? defaultTerms.orTerms : []
+      const candidates = await db.searchJobs(terms, countryList, 20, allCountries, orTerms)
       if (candidates.length === 0) {
         toast.info('No jobs found — try different terms or countries.')
         return

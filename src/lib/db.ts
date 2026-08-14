@@ -365,6 +365,7 @@ export async function searchJobs(
   countries: string[],
   limit = 20,
   all = false,
+  orTerms: string[] = [],
 ): Promise<JobCandidate[]> {
   if (isDemo()) {
     const seeded = getDemo().jobs.filter((j) => j.source === 'adzuna')
@@ -384,7 +385,7 @@ export async function searchJobs(
     }))
     return candidates.slice(0, limit)
   }
-  const res = (await invokeFn('search-jobs', { q, countries, limit, all })) as {
+  const res = (await invokeFn('search-jobs', { q, countries, limit, all, orTerms })) as {
     jobs?: JobCandidate[]
   } | null
   return res?.jobs ?? []
