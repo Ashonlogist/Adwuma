@@ -53,12 +53,15 @@ export function LandingPage() {
             Built for job seekers in Ghana &amp; beyond
           </div>
           <h1 className="mx-auto max-w-3xl text-4xl font-bold tracking-tight sm:text-6xl">
-            Adwuma Wura — your personal job-search assistant
+            Adwuma Wura
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground">
-            Adwuma Wura helps you discover the right roles, spot the ones that offer
-            visa sponsorship, draft standout applications, and track every reply — all
-            from one workspace.
+          <p className="mx-auto mt-4 max-w-2xl text-xl font-medium text-foreground/90">
+            Your personal job-search assistant
+          </p>
+          <p className="mx-auto mt-4 max-w-2xl text-lg text-muted-foreground">
+            Adwuma Wura finds relevant job openings for you, flags the ones that may offer
+            visa sponsorship, drafts human, tailored applications, and sends and tracks them
+            from your own Gmail — all in one workspace.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Button asChild size="lg">
@@ -77,12 +80,13 @@ export function LandingPage() {
           <div className="rounded-xl border bg-card p-6 sm:p-8">
             <h2 className="text-xl font-semibold">What is Adwuma Wura?</h2>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              Adwuma Wura is a job-search assistant for job seekers in Ghana and beyond. It
-              curates relevant job openings into one feed, flags roles that may offer visa
-              sponsorship, and turns your profile and a job description into a polished,
-              human application. You review every message and send it from your own Gmail
-              account — Adwuma Wura then tracks the thread and notifies you when an employer
-              replies.
+              Adwuma Wura is a job-search assistant for job seekers in Ghana and beyond. Its
+              purpose is simple: help you find the right openings, spot the ones that may
+              offer visa sponsorship, and apply well — without sending a single message you
+              haven't reviewed. It curates relevant jobs into one feed, turns your profile
+              and a job description into a polished, human application, and sends it from
+              your own Gmail account. Adwuma Wura then tracks the thread and lets you know
+              when an employer replies.
             </p>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
               You stay in control: nothing is ever sent without your approval, and you can
