@@ -63,6 +63,24 @@ schedule = "30 3 * * *"
 verify_jwt = false
 schedule = "30 3 * * *"
 
+# Free public job APIs (Remotive, RemoteOK, Arbeitnow, Jobicy).
+[functions.ingest-api]
+verify_jwt = false
+schedule = "45 3 * * *"
+
+# Scoring backlog drainer — clears "pending" jobs in AI-sized batches every few
+# hours, independent of ingestion, so the feed stays scored even when a run
+# hits provider throttling.
+[functions.score-backlog]
+verify_jwt = false
+schedule = "0 */3 * * *"
+
+# Background contact discovery: fills the contacts table for feed companies so
+# "only jobs with a reachable email" is a real filter.
+[functions.discover-contacts-bg]
+verify_jwt = false
+schedule = "0 */8 * * *"
+
 [functions.ingest-companies]
 verify_jwt = false
 schedule = "15 3 * * *"

@@ -4,6 +4,7 @@
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
 const GEMINI_URL =
   'https://generativelanguage.googleapis.com/v1beta/models'
+const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
 
 export type ClaudeResult = {
   text: string
@@ -13,8 +14,12 @@ export type ClaudeResult = {
 /**
  * Ask an LLM for text. Provider order:
  *   1. Anthropic (CLAUDE_MODEL) if ANTHROPIC_API_KEY is set
- *   2. Google Gemini free tier if GEMINI_API_KEY is set
- * Throws if neither is configured so callers can degrade gracefully.
+ *   2. OpenRouter (OPENROUTER_MODEL) if OPENROUTER_API_KEY is set — free
+ *      models (e.g. "deepseek/deepseek-chat-v3-0324:free") give a large,
+ *      quota-friendly pool that won't stall batch scoring the way free Gemini
+ *      throttling does.
+ *   3. Google Gemini free tier if GEMINI_API_KEY is set
+ * Throws if none is configured so callers can degrade gracefully.
  */
 export async function callClaude(opts: {
   system: string
@@ -23,10 +28,12 @@ export async function callClaude(opts: {
   maxTokens?: number
 }): Promise<string> {
   const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY')
+  const openRouterKey = Deno.env.get('OPENROUTER_API_KEY')
   const geminiKey = Deno.env.get('GEMINI_API_KEY')
   if (anthropicKey) return callAnthropic(opts, anthropicKey)
+  if (openRouterKey) return callOpenRouter(opts, openRouterKey)
   if (geminiKey) return callGemini(opts, geminiKey)
-  throw new Error('No AI provider configured (set ANTHROPIC_API_KEY or GEMINI_API_KEY)')
+  throw new Error('No AI provider configured (set ANTHROPIC_API_KEY, OPENROUTER_API_KEY or GEMINI_API_KEY)')
 }
 
 async function callAnthropic(opts: {
@@ -60,6 +67,43 @@ async function callAnthropic(opts: {
       ?.filter((b: { type: string }) => b.type === 'text')
       .map((b: { text: string }) => b.text)
       .join('\n')
+  })
+  if (opts.json) return stripJson(text ?? '')
+  return text ?? ''
+}
+
+async function callOpenRouter(opts: {
+  system: string
+  prompt: string
+  json?: boolean
+  maxTokens?: number
+}, key: string): Promise<string> {
+  const model = Deno.env.get('OPENROUTER_MODEL') ?? 'deepseek/deepseek-chat-v3-0324:free'
+  const text = await retryOnQuota(async () => {
+    const res = await fetch(OPENROUTER_URL, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: opts.maxTokens ?? 2048,
+        messages: [
+          { role: 'system', content: opts.system },
+          { role: 'user', content: opts.prompt },
+        ],
+        // OpenRouter maps this onto the provider's native json mode; our
+        // system prompts already mention JSON, which satisfies the gate.
+        ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
+      }),
+    })
+    if (!res.ok) {
+      const body = await res.text()
+      throw new Error(`OpenRouter ${res.status}: ${body.slice(0, 300)}`)
+    }
+    const data = await res.json()
+    return data.choices?.[0]?.message?.content ?? ''
   })
   if (opts.json) return stripJson(text ?? '')
   return text ?? ''

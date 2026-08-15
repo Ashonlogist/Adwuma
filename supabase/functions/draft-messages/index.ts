@@ -18,6 +18,8 @@ Deno.serve(async (req) => {
       'You write for ONE real job seeker described in the candidate profile below — use their actual profession, skills and experience, never a preset persona.',
       'Style: short, specific, human. Real words, not corporate boilerplate. Never invent experience, certifications, or facts not present in the candidate profile.',
       'Refer to the actual role and company by name. Use the contact name/role if provided, else address the team.',
+      'Anchor the message in 2-3 concrete specifics from the job description or the company website — a specific duty, tool or detail — so it reads like a genuine application, not a template.',
+      'Keep emails under ~120 words, WhatsApp/DM under ~60 words.',
       'End with one low-friction call to action (e.g. "happy to send my CV or portfolio").',
       'Channel guidance — write exactly one message per requested channel:',
       'email → a strong subject line and a short signature block.',
@@ -56,7 +58,18 @@ Deno.serve(async (req) => {
       ),
       '',
       'JOB:',
-      job ? JSON.stringify({ title: job.title, company_name: job.company_name, location: job.location, country: job.country, description: (job.description ?? '').slice(0, 1200), salary_min: job.salary_min }, null, 2) : 'null (no listed opening — SPECULATIVE outreach to the company)',
+      job
+        ? JSON.stringify({
+            title: job.title,
+            company_name: job.company_name,
+            location: job.location,
+            country: job.country,
+            description: (job.description ?? '').slice(0, 1200),
+            salary_min: job.salary_min,
+            company_website: job.company?.website ?? null,
+            company_notes: (job.company?.notes ?? '').slice(0, 400) || null,
+          }, null, 2)
+        : 'null (no listed opening — SPECULATIVE outreach to the company)',
       '',
       'CONTACT:',
       contact

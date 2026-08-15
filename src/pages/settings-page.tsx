@@ -15,6 +15,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { useMonetization } from '@/hooks/use-monetization'
 import * as db from '@/lib/db'
 import { isSupabaseConfigured } from '@/lib/env'
+import { JOB_API_SOURCES } from '@/lib/constants'
 import type { Ad, AdInput, GmailAccount, MonetizationMode, PlatformEmailStatus, RssFeedConfig, SourceConfig } from '@/lib/types'
 
 const BLANK_AD: AdInput = {
@@ -175,7 +176,7 @@ export function SettingsPage() {
     }
   }
 
-  async function fetchNow(kind: 'adzuna' | 'rss') {
+  async function fetchNow(kind: 'adzuna' | 'rss' | 'api') {
     setFetching((f) => ({ ...f, [kind]: true }))
     try {
       const n = await db.triggerIngest(kind)
@@ -190,6 +191,19 @@ export function SettingsPage() {
 
   const feedsOf = (i: number): RssFeedConfig[] =>
     (sources[i].config.feeds as RssFeedConfig[] | undefined) ?? []
+
+  const apisOf = (i: number): string[] => (sources[i].config.apis as string[] | undefined) ?? []
+
+  function toggleApi(i: number, key: string) {
+    setSources((ss) =>
+      ss.map((x, idx) => {
+        if (idx !== i) return x
+        const apis = apisOf(idx)
+        const next = apis.includes(key) ? apis.filter((a) => a !== key) : [...apis, key]
+        return { ...x, config: { ...x.config, apis: next } }
+      }),
+    )
+  }
 
   function addRssFeed(i: number) {
     setSources((ss) =>
@@ -455,6 +469,7 @@ export function SettingsPage() {
                     {s.type === 'adzuna' &&
                       'Official Adzuna API. Your app_id/app_key live in the Edge Function environment.'}
                     {s.type === 'rss' && 'Public RSS/XML feeds from job portals and company career pages.'}
+                    {s.type === 'api' && 'Free public job APIs — no key needed. Checked ones are fetched each cycle.'}
                     {s.type === 'company_careers' && 'Periodic checks of your Target Companies career pages.'}
                   </p>
                 </div>
@@ -463,7 +478,7 @@ export function SettingsPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => fetchNow(s.type as 'adzuna' | 'rss')}
+                      onClick={() => fetchNow(s.type as 'adzuna' | 'rss' | 'api')}
                       disabled={Boolean(fetching[s.type])}
                     >
                       {fetching[s.type] ? (
@@ -510,6 +525,28 @@ export function SettingsPage() {
                   <Button type="button" variant="outline" size="sm" onClick={() => addRssFeed(i)}>
                     <Plus className="size-4" /> Add feed
                   </Button>
+                </div>
+              )}
+              {s.type === 'api' && (
+                <div className="mt-3 space-y-1.5 border-t pt-3">
+                  {JOB_API_SOURCES.map((api) => {
+                    const on = apisOf(i).includes(api.key)
+                    return (
+                      <label
+                        key={api.key}
+                        className="flex cursor-pointer items-center gap-2.5 rounded-md border px-3 py-2 transition-colors hover:bg-background/60"
+                      >
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-primary"
+                          checked={on}
+                          onChange={() => toggleApi(i, api.key)}
+                        />
+                        <span className="text-sm font-medium">{api.label}</span>
+                        <span className="text-xs text-muted-foreground">{api.note}</span>
+                      </label>
+                    )
+                  })}
                 </div>
               )}
             </div>

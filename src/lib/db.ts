@@ -323,7 +323,7 @@ export async function listJobs(filter: JobFilter = {}): Promise<JobWithCompany[]
   const sb = getSupabase()!
   let query = sb
     .from('jobs')
-    .select('*, company:companies(*)')
+    .select('*, company:companies(*, contacts(id, email, whatsapp_number))')
     .eq('owner_id', owner)
     // Only surface jobs whose company has a reachable website — outreach
     // (contact discovery → match & draft) is impossible without one.
@@ -349,7 +349,7 @@ export async function getJob(id: string): Promise<JobWithCompany | null> {
   const sb = getSupabase()!
   const { data, error } = await sb
     .from('jobs')
-    .select('*, company:companies(*)')
+    .select('*, company:companies(*, contacts(id, email, whatsapp_number, name, role_title, confidence, source_url, notes, linkedin_url, facebook_url, instagram_url))')
     .eq('id', id)
     .maybeSingle()
   if (error) throw new Error(error.message)
@@ -408,7 +408,7 @@ export async function searchJobs(
 }
 
 /** Trigger an ingestion source now ("Fetch now"). Runs for the signed-in user. */
-export async function triggerIngest(kind: 'adzuna' | 'rss'): Promise<number> {
+export async function triggerIngest(kind: 'adzuna' | 'rss' | 'api'): Promise<number> {
   if (isDemo()) return 0
   const res = (await invokeFn(`ingest-${kind}`, {})) as { ingested?: number } | null
   return res?.ingested ?? 0
@@ -517,7 +517,7 @@ export async function insertJob(input: NewJob): Promise<{ job: Job; created: boo
 
 export async function updateJob(
   id: string,
-  patch: Partial<Pick<Job, 'relevance_score' | 'relevance_rationale' | 'relevance_status' | 'status' | 'company_id'>>,
+  patch: Partial<Pick<Job, 'relevance_score' | 'relevance_rationale' | 'relevance_status' | 'visa_flag' | 'status' | 'company_id'>>,
 ): Promise<void> {
   if (isDemo()) {
     const data = getDemo()

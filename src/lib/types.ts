@@ -46,6 +46,8 @@ export type Company = {
   website: string | null
   country: string | null
   notes: string | null
+  contacts_discovered_at?: string | null
+  contacts?: Contact[]
   created_at: string
   updated_at: string
 }
@@ -53,9 +55,12 @@ export type Company = {
 export type JobSource =
   | 'adzuna'
   | 'rss'
+  | 'api'
   | 'company_careers'
   | 'manual'
   | 'linkedin_paste'
+
+export type VisaStatus = 'yes' | 'no' | 'unknown'
 
 export type Job = {
   id: string
@@ -76,6 +81,7 @@ export type Job = {
   relevance_score: number | null
   relevance_rationale: string | null
   relevance_status: 'pending' | 'scored' | 'failed'
+  visa_flag?: VisaStatus | null
   status: 'active' | 'archived'
   created_at: string
   updated_at: string
@@ -160,7 +166,7 @@ export type TargetCompany = {
 }
 
 export type SourceConfig = {
-  type: 'adzuna' | 'rss' | 'company_careers'
+  type: 'adzuna' | 'rss' | 'api' | 'company_careers'
   label: string
   enabled: boolean
   /** adzuna: { app_id, app_key } in env/edge function, config here is region list etc. */
@@ -256,6 +262,7 @@ export type RankedJobResult = {
   job_id: string
   score: number
   rationale: string
+  visa?: VisaStatus
 }
 
 export type DraftedMessage = {

@@ -40,6 +40,11 @@ function scoreColor(score: number) {
   return 'bg-rose-500/15 text-rose-600 border-rose-500/30'
 }
 
+/** AI-classified visa flag when present, else the regex fallback. */
+function visaOf(job: Pick<JobWithCompany, 'visa_flag' | 'description'>) {
+  return job.visa_flag ?? detectVisa(job.description)
+}
+
 export function JobsPage() {
   const { config, profile } = useAppState()
   const { mode, isPremium } = useMonetization()
@@ -53,6 +58,7 @@ export function JobsPage() {
   const [threshold, setThreshold] = useState<number>(config?.relevance_threshold ?? 50)
   const [showAll, setShowAll] = useState(false)
   const [visaOnly, setVisaOnly] = useState(false)
+  const [emailOnly, setEmailOnly] = useState(false)
   const [visibleCount, setVisibleCount] = useState(25)
   const [scoring, setScoring] = useState<Record<string, boolean>>({})
   const [addOpen, setAddOpen] = useState(false)
@@ -95,9 +101,10 @@ export function JobsPage() {
     if (statusFilter === 'scored') rows = rows.filter((j) => j.relevance_status === 'scored')
     if (statusFilter === 'new') rows = rows.filter((j) => j.relevance_status !== 'scored')
     if (!showAll) rows = rows.filter((j) => (j.relevance_score ?? 0) >= threshold)
-    if (visaOnly) rows = rows.filter((j) => detectVisa(j.description) === 'yes')
+    if (visaOnly) rows = rows.filter((j) => visaOf(j) === 'yes')
+    if (emailOnly) rows = rows.filter((j) => (j.company?.contacts ?? []).some((c) => c.email))
     return [...rows].sort((a, b) => {
-      const boost = (j: JobWithCompany) => (j.relevance_score != null && detectVisa(j.description) === 'yes' ? 8 : 0)
+      const boost = (j: JobWithCompany) => (j.relevance_score != null && visaOf(j) === 'yes' ? 8 : 0)
       const aScored = (a.relevance_score ?? -1) + boost(a)
       const bScored = (b.relevance_score ?? -1) + boost(b)
       if (aScored >= 0 && bScored >= 0) return bScored - aScored
@@ -105,7 +112,7 @@ export function JobsPage() {
       if (bScored >= 0) return 1
       return (b.posted_date ?? '').localeCompare(a.posted_date ?? '')
     })
-  }, [jobs, statusFilter, threshold, showAll, visaOnly])
+  }, [jobs, statusFilter, threshold, showAll, visaOnly, emailOnly])
 
   const visibleJobs = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount])
 
@@ -125,6 +132,7 @@ export function JobsPage() {
         relevance_score: result.score,
         relevance_rationale: result.rationale,
         relevance_status: 'scored',
+        ...(result.visa ? { visa_flag: result.visa } : {}),
       })
       await load()
       toast.success(`Scored ${result.score}/100`)
@@ -254,6 +262,14 @@ export function JobsPage() {
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={visaOnly} onChange={(e) => setVisaOnly(e.target.checked)} />
                 Visa sponsorship
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={emailOnly}
+                  onChange={(e) => setEmailOnly(e.target.checked)}
+                />
+                Has contact email
               </label>
               {unscored > 0 && (
                 <Badge variant="outline" className="text-muted-foreground">
@@ -411,12 +427,20 @@ function JobCard({
           <Badge variant="secondary" className="text-[10px]">
             {job.source}
           </Badge>
-          {detectVisa(job.description) === 'yes' && (
+          {visaOf(job) === 'yes' && (
             <Badge
               variant="outline"
               className="border-emerald-500/30 bg-emerald-500/15 text-emerald-600"
             >
               <BadgeCheck className="mr-1 size-3" /> Visa sponsorship
+            </Badge>
+          )}
+          {(job.company?.contacts ?? []).some((c) => c.email) && (
+            <Badge
+              variant="outline"
+              className="border-sky-500/30 bg-sky-500/15 text-sky-600"
+            >
+              <Building2 className="mr-1 size-3" /> Contact found
             </Badge>
           )}
         </div>

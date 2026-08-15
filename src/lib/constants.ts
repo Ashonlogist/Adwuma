@@ -16,7 +16,21 @@ export const DEFAULT_SOURCES: SourceConfig[] = [
     config: { countries: ['gb', 'de', 'pl', 'nl', 'es', 'ca', 'nz', 'sg', 'za'] },
   },
   { type: 'rss', label: 'Company feeds', enabled: true, config: {} },
+  {
+    type: 'api',
+    label: 'Free job APIs',
+    enabled: true,
+    config: { apis: ['remotive', 'remoteok', 'arbeitnow', 'jobicy'] },
+  },
 ]
+
+// Free job APIs available to the "Free job APIs" source.
+export const JOB_API_SOURCES = [
+  { key: 'remotive', label: 'Remotive', note: 'Remote jobs across many roles.' },
+  { key: 'remoteok', label: 'RemoteOK', note: 'Remote tech and development roles.' },
+  { key: 'arbeitnow', label: 'Arbeitnow', note: 'Germany-based jobs (incl. English-speaking).' },
+  { key: 'jobicy', label: 'Jobicy', note: 'Remote jobs across marketing, design and more.' },
+] as const
 
 export const TARGET_COUNTRIES = [
   'UAE',
