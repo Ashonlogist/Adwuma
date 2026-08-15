@@ -104,6 +104,7 @@ Deno.serve(async (req) => {
       plan: plan.plan_code,
       amount: AMOUNT_PESEWAS,
       currency: 'GHS',
+      channels: ['card', 'bank', 'mobile_money'],
     })
     const authorizationUrl = init.authorization_url ?? null
 
