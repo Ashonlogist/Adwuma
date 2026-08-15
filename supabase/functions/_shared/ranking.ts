@@ -3,6 +3,7 @@
 
 import { callClaude, parseJsonArray, errMsg, sleep } from './ai.ts'
 import { getSupabaseAdmin } from './supabase.ts'
+import { classifyVisa, visaHint, type VisaStatus } from './visa.ts'
 
 export async function rankJobResults(
   profile: unknown,
@@ -12,11 +13,12 @@ export async function rankJobResults(
     'You are the relevance engine of Adwuma, a personal job-search assistant for one job seeker.',
     'Score each job 0-100 for how good a fit it is for the given candidate profile.',
     'Consider: direct skill and profession match, tools/software the candidate knows, target countries, visa/logistics, and how much the role uses the candidate\'s expertise.',
-    'For EACH job also classify visa sponsorship from its description:',
-    '"yes" if the employer sponsors, offers, arranges, covers or assists with a work visa or relocation, or lists a sponsorship-ready route (e.g. Tier 2, Skilled Worker, Certificate of Sponsorship).',
-    '"no" if the ad explicitly requires existing right to work, a work permit, authorization, or says it will not sponsor.',
-    '"unknown" if the ad gives no visa information at all.',
-    'Do not guess — base it strictly on what the text says.',
+    'For EACH job classify visa sponsorship from its description. Be DECISIVE:',
+    '"yes" if the employer offers, arranges, covers or supports a work visa, sponsorship, or relocation for candidates from abroad (phrases like "visa sponsorship", "we sponsor", "work visa", "sponsorship available", "relocation package", "Skilled Worker", "Tier 2", "Certificate of Sponsorship", "international candidates welcome").',
+    '"no" if the ad explicitly requires existing right-to-work, a work permit/authorization, says it will not sponsor, offers no relocation, or restricts to citizens/passport holders (e.g. "must have right to work", "no visa sponsorship", "cannot sponsor", "citizens only").',
+    '"unknown" ONLY when the ad text says nothing about visas, sponsorship, work permits or relocation.',
+    'A "visa_hint" field is included per job when a keyword scan found a signal — trust it and confirm, but never flip a clear explicit statement to fit the hint.',
+    'Examples: "Relocation: Package available" → "yes". "No visa sponsorship is provided" → "no". "Must have the right to work in the UK" → "no".',
     'Return ONLY valid JSON: an array of objects {"job_id": string, "score": number, "rationale": string, "visa": "yes"|"no"|"unknown"}.',
     'Keep every rationale to ONE short sentence (max 120 characters).',
     'No preamble, no markdown fences, nothing else.',
@@ -29,15 +31,19 @@ export async function rankJobResults(
     '',
     'JOBS TO SCORE:',
     JSON.stringify(
-      limited.map((j) => ({
-        job_id: j.id,
-        title: j.title,
-        company: j.company_name,
-        location: j.location,
-        country: j.country,
-        description: (j.description ?? '').slice(0, 1200),
-        salary_min: j.salary_min,
-      })),
+      limited.map((j) => {
+        const fullDescription = j.description ?? ''
+        return {
+          job_id: j.id,
+          title: j.title,
+          company: j.company_name,
+          location: j.location,
+          country: j.country,
+          description: fullDescription.slice(0, 2500),
+          visa_hint: visaHint(fullDescription),
+          salary_min: j.salary_min,
+        }
+      }),
       null,
       2,
     ),
@@ -50,14 +56,24 @@ export async function rankJobResults(
   } catch (err) {
     throw new Error(`${errMsg(err)} RAW=${JSON.stringify(raw.slice(0, 400))}`)
   }
+  const byId = new Map(limited.map((j) => [j.id, j] as const))
   return results
     .filter((r) => r && typeof r.score === 'number')
-    .map((r) => ({
-      job_id: r.job_id,
-      score: Math.max(0, Math.min(100, Math.round(r.score))),
-      rationale: String(r.rationale ?? '').slice(0, 500),
-      visa: (r.visa === 'yes' || r.visa === 'no' ? r.visa : 'unknown') as 'yes' | 'no' | 'unknown',
-    }))
+    .map((r) => {
+      const job = byId.get(r.job_id)
+      const regex = job ? classifyVisa(job.description) : 'unknown'
+      // The keyword scan over the FULL ad is high-precision on explicit
+      // phrases — prefer it over the model's lazy "unknown".
+      const visa: VisaStatus = r.visa === 'yes' || r.visa === 'no'
+        ? r.visa as VisaStatus
+        : regex
+      return {
+        job_id: r.job_id,
+        score: Math.max(0, Math.min(100, Math.round(r.score))),
+        rationale: String(r.rationale ?? '').slice(0, 500),
+        visa,
+      }
+    })
 }
 
 /** Splits an array into fixed-size chunks. */
