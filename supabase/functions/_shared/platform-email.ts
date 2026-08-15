@@ -30,7 +30,7 @@ function layout(title: string, bodyHtml: string): string {
         <div style="margin-top:14px;font-size:14px;line-height:1.6;color:#374151;">${bodyHtml}</div>
       </td></tr>
       <tr><td style="padding:18px 28px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a;">
-        You're getting this because you use Adwuma. <a href="https://adwuma-wura.netlify.app" style="color:#111827;">adwuma-wura.netlify.app</a>
+        You're getting this because you use Adwuma. <a href="https://adwuma-wura.ashonlogist.website" style="color:#111827;">adwuma-wura.ashonlogist.website</a>
       </td></tr>
     </table>
   </td></tr></table>
@@ -110,8 +110,30 @@ export function renderTemplate(
            <tr><td style="padding:10px 14px;color:#71717a;border-top:1px solid #e4e4e7;">Amount</td><td style="padding:10px 14px;font-weight:600;border-top:1px solid #e4e4e7;">${esc(amount)}</td></tr>
            <tr><td style="padding:10px 14px;color:#71717a;border-top:1px solid #e4e4e7;">Paid</td><td style="padding:10px 14px;border-top:1px solid #e4e4e7;">${esc(paid)}</td></tr>
            <tr><td style="padding:10px 14px;color:#71717a;border-top:1px solid #e4e4e7;">Renews</td><td style="padding:10px 14px;border-top:1px solid #e4e4e7;">${esc(renews)}</td></tr>
-         </table>
-         <p style="margin-top:16px;">All features are unlocked until the next renewal. Cancel anytime from Paystack.</p>`,
+          </table>
+          <p style="margin-top:16px;">Your Supporter window runs until the date above — no auto-renewal. When it lapses, pay once again to unlock the same features.</p>`,
+      ),
+    }
+  }
+
+  if (template === 'reminder') {
+    const name = str('name').split(' ')[0] || 'there'
+    const expired = Boolean(data.expired)
+    const expires = fmtDate(data.expires_at)
+    const expiresLine = expired
+      ? `<p>Your Supporter window ended on <strong>${esc(expires)}</strong>, so Premium features are paused.</p>`
+      : `<p>Your Supporter window ends on <strong>${esc(expires)}</strong> — that's only a few days away.</p>`
+    return {
+      subject: expired ? 'Your Adwuma Supporter window has ended' : 'Your Adwuma Supporter window ends soon',
+      html: layout(
+        expired ? 'Your Supporter access has ended' : 'Your Supporter access ends soon',
+        `<p>Hi ${esc(name)},</p>
+         ${expiresLine}
+         <p>One GHS 5 payment restores 30 days of Premium — AI relevance scoring, auto-ingestion, and outreach drafts. Pay by MTN MoMo or card in under a minute.</p>
+         <p style="margin-top:16px;">
+           <a href="https://adwuma-wura.ashonlogist.website/jobs" style="display:inline-block;padding:10px 18px;background:#111827;color:#ffffff;border-radius:8px;text-decoration:none;font-weight:600;">${expired ? 'Restore Premium — GHS 5' : 'Top up now — GHS 5'}</a>
+         </p>
+         <p style="font-size:12px;color:#71717a;margin-top:12px;">No auto-renewal — you only pay when you want Premium.</p>`,
       ),
     }
   }
@@ -126,7 +148,7 @@ export function renderTemplate(
         const salary = fmtSalary(m.salary_min, m.salary_max, m.salary_currency)
         return `<tr>
           <td style="padding:12px 14px;border-top:1px solid #e4e4e7;">
-            <a href="${esc(m.url ?? 'https://adwuma-wura.netlify.app/jobs')}" style="color:#111827;font-weight:600;text-decoration:none;">${esc(m.title)}</a>
+            <a href="${esc(m.url ?? 'https://adwuma-wura.ashonlogist.website/jobs')}" style="color:#111827;font-weight:600;text-decoration:none;">${esc(m.title)}</a>
             ${line ? `<div style="font-size:12px;color:#71717a;margin-top:2px;">${esc(line)}</div>` : ''}
             ${salary ? `<div style="font-size:12px;color:#71717a;">${esc(salary)}</div>` : ''}
           </td>
@@ -147,7 +169,7 @@ export function renderTemplate(
            ${rows}
          </table>
          <p style="margin-top:16px;">
-           <a href="https://adwuma-wura.netlify.app/jobs" style="display:inline-block;padding:10px 18px;background:#111827;color:#ffffff;border-radius:8px;text-decoration:none;font-weight:600;">Open the job feed</a>
+            <a href="https://adwuma-wura.ashonlogist.website/jobs" style="display:inline-block;padding:10px 18px;background:#111827;color:#ffffff;border-radius:8px;text-decoration:none;font-weight:600;">Open the job feed</a>
          </p>
          <p style="font-size:12px;color:#71717a;margin-top:12px;">Only roles at companies we could verify are shown. Draft your outreach from the feed — we handle the wording.</p>`,
       ),

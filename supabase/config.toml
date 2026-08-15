@@ -98,3 +98,9 @@ schedule = "15 6 * * *"
 [functions.gmail-sync]
 verify_jwt = false
 schedule = "*/30 * * * *"
+
+# Daily renewal reminders: nudge supporters 3 days before their paid window
+# lapses and after it lapses, plus mark expired rows.
+[functions.remind-supporters]
+verify_jwt = false
+schedule = "30 7 * * *"
