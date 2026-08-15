@@ -1,4 +1,4 @@
-import { callClaude, parseJson, errMsg } from '../_shared/ai.ts'
+import { callClaude, parseJsonArray, errMsg } from '../_shared/ai.ts'
 import { corsHeaders } from '../_shared/cors.ts'
 
 // Drafts outreach for a job+contact pair. Returns strict JSON:
@@ -96,7 +96,7 @@ Deno.serve(async (req) => {
     ].join('\n')
 
     const raw = await callClaude({ system, prompt, json: true, maxTokens: 4096 })
-    const results = parseJson<Array<{ channel: string; subject: string | null; body: string }>>(raw)
+    const results = parseJsonArray<{ channel: string; subject: string | null; body: string }>(raw)
     const allowed = ['email', 'whatsapp', 'linkedin', 'facebook', 'instagram', 'sms', 'phone']
     const clean = results
       .filter((r) => r && r.body)

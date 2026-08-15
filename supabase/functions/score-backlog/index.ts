@@ -5,12 +5,12 @@
 // per call, and failures keep jobs "pending" for the next run.
 
 import { getSupabaseAdmin } from '../_shared/supabase.ts'
-import { scorePendingJobsSafe } from '../_shared/ranking.ts'
+import { scorePendingJobs } from '../_shared/ranking.ts'
 import { isScheduledRequest } from '../_shared/guard.ts'
 import { corsHeaders } from '../_shared/cors.ts'
 import { errMsg } from '../_shared/ai.ts'
 
-const MAX_PER_OWNER = 60
+const MAX_PER_OWNER = 45
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
@@ -25,12 +25,17 @@ Deno.serve(async (req) => {
     ]
 
     const results: Array<{ ownerId: string; scored: number }> = []
+    const errors: string[] = []
     for (const ownerId of owners) {
-      const scored = await scorePendingJobsSafe(ownerId, MAX_PER_OWNER)
-      if (scored > 0) results.push({ ownerId, scored })
+      try {
+        const scored = await scorePendingJobs(ownerId, MAX_PER_OWNER)
+        if (scored > 0) results.push({ ownerId, scored })
+      } catch (err) {
+        errors.push(`${ownerId}: ${errMsg(err).slice(0, 300)}`)
+      }
     }
 
-    return new Response(JSON.stringify({ owners: results.length, scored: results.reduce((n, r) => n + r.scored, 0) }), {
+    return new Response(JSON.stringify({ owners: results.length, scored: results.reduce((n, r) => n + r.scored, 0), errors }), {
       headers: { ...corsHeaders, 'content-type': 'application/json' },
     })
   } catch (err) {

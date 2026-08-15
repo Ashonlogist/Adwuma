@@ -1,7 +1,7 @@
 // Shared ranking logic used by the HTTP rank-jobs function AND by the
 // scheduled ingestion functions (so newly ingested jobs get scored right away).
 
-import { callClaude, parseJson, errMsg } from './ai.ts'
+import { callClaude, parseJsonArray, errMsg } from './ai.ts'
 import { getSupabaseAdmin } from './supabase.ts'
 
 export async function rankJobResults(
@@ -22,7 +22,7 @@ export async function rankJobResults(
     'No preamble, no markdown fences, nothing else.',
   ].join('\n')
 
-  const limited = jobs.slice(0, 30)
+  const limited = jobs.slice(0, 15)
   const prompt = [
     'CANDIDATE PROFILE:',
     JSON.stringify(profile, null, 2),
@@ -35,7 +35,7 @@ export async function rankJobResults(
         company: j.company_name,
         location: j.location,
         country: j.country,
-        description: (j.description ?? '').slice(0, 2000),
+        description: (j.description ?? '').slice(0, 1200),
         salary_min: j.salary_min,
       })),
       null,
@@ -43,8 +43,13 @@ export async function rankJobResults(
     ),
   ].join('\n')
 
-  const raw = await callClaude({ system, prompt, json: true, maxTokens: 8192 })
-  const results = parseJson<Array<{ job_id: string; score: number; rationale: string; visa?: string }>>(raw)
+  const raw = await callClaude({ system, prompt, json: true, maxTokens: 4000 })
+  let results: Array<{ job_id: string; score: number; rationale: string; visa?: string }>
+  try {
+    results = parseJsonArray<{ job_id: string; score: number; rationale: string; visa?: string }>(raw)
+  } catch (err) {
+    throw new Error(`${errMsg(err)} RAW=${JSON.stringify(raw.slice(0, 400))}`)
+  }
   return results
     .filter((r) => r && typeof r.score === 'number')
     .map((r) => ({
@@ -88,7 +93,7 @@ export async function scorePendingJobs(ownerId: string, maxJobs = 60): Promise<n
   if (!jobs || jobs.length === 0) return 0
 
   let scored = 0
-  for (const batch of chunk(jobs, 30)) {
+  for (const batch of chunk(jobs, 15)) {
     const results = await rankJobResults(profile, batch)
     for (const r of results) {
       await sb

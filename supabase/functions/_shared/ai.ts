@@ -78,7 +78,7 @@ async function callOpenRouter(opts: {
   json?: boolean
   maxTokens?: number
 }, key: string): Promise<string> {
-  const model = Deno.env.get('OPENROUTER_MODEL') ?? 'deepseek/deepseek-chat-v3-0324:free'
+  const model = Deno.env.get('OPENROUTER_MODEL') ?? 'poolside/laguna-s-2.1:free'
   const text = await retryOnQuota(async () => {
     const res = await fetch(OPENROUTER_URL, {
       method: 'POST',
@@ -204,6 +204,41 @@ export function parseJson<T>(text: string): T {
     }
   }
   throw new Error('Model did not return parseable JSON')
+}
+
+/**
+ * Like parseJson but for ARRAY-returning prompts. Many providers run JSON-mode
+ * as "must be a JSON object", so models wrap the array — {"results":[...]} or
+ * {"jobs":[...]} — which used to crash ".filter is not a function". Unwrap
+ * those known shapes, and tolerate truncation like parseJson does.
+ */
+export function parseJsonArray<T>(text: string): T[] {
+  const cleaned = stripJson(text)
+  const candidates: string[] = [cleaned, `${cleaned}]`]
+  const lastBrace = cleaned.lastIndexOf('}')
+  if (lastBrace > 1) {
+    candidates.push(cleaned.slice(0, lastBrace + 1))
+    candidates.push(`${cleaned.slice(0, lastBrace + 1)}]`)
+  }
+  const lastBracket = cleaned.lastIndexOf(']')
+  if (lastBracket > 1) candidates.push(cleaned.slice(0, lastBracket + 1))
+  const lastErr: unknown[] = []
+  for (const candidate of candidates) {
+    try {
+      const v = JSON.parse(candidate) as unknown
+      if (Array.isArray(v)) return v as T[]
+      if (v && typeof v === 'object') {
+        const obj = v as Record<string, unknown>
+        for (const key of ['results', 'jobs', 'data', 'items', 'outreach']) {
+          const maybe = obj[key]
+          if (Array.isArray(maybe)) return maybe as T[]
+        }
+      }
+    } catch (e) {
+      lastErr.push(e)
+    }
+  }
+  throw new Error(`Model did not return parseable JSON array (${lastErr.length} attempts)`)
 }
 
 // ---------------------------------------------------------------------------
