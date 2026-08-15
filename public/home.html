@@ -13,127 +13,142 @@
     />
     <style>
       * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
       body {
         margin: 0;
-        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
         background: #ffffff;
         color: #18181b;
         line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
       }
-      header {
+      a { color: inherit; }
+
+      /* Header */
+      .site-header {
         position: sticky;
         top: 0;
-        background: #ffffff;
+        z-index: 10;
         border-bottom: 1px solid #e4e4e7;
+        background: rgba(255, 255, 255, 0.85);
+        backdrop-filter: blur(8px);
       }
       .bar {
-        max-width: 1000px;
+        max-width: 1024px;
         margin: 0 auto;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 14px 20px;
+        padding: 12px 20px;
       }
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        font-weight: 700;
-        font-size: 18px;
-      }
+      .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: -0.01em; }
       .brand-badge {
-        width: 30px;
-        height: 30px;
-        border-radius: 6px;
-        background: #18181b;
-        color: #ffffff;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 15px;
+        width: 32px; height: 32px; border-radius: 8px; background: #18181b; color: #ffffff;
+        display: inline-flex; align-items: center; justify-content: center;
       }
-      .signin {
-        background: #18181b;
-        color: #ffffff;
-        border: 0;
-        border-radius: 8px;
-        padding: 8px 16px;
-        font-size: 14px;
-        text-decoration: none;
+      .brand-badge svg { width: 16px; height: 16px; }
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        border: 0; border-radius: 9px; padding: 10px 18px; font-size: 14px; font-weight: 600;
+        cursor: pointer; text-decoration: none; line-height: 1.2;
       }
-      main { max-width: 1000px; margin: 0 auto; padding: 0 20px; }
-      .hero { text-align: center; padding: 64px 0 40px; }
-      .hero h1 { font-size: 44px; margin: 0; letter-spacing: -0.02em; }
-      .tagline { font-size: 22px; margin: 10px 0 0; }
-      .hero p { font-size: 17px; color: #52525b; max-width: 640px; margin: 16px auto 0; }
-      .cta { margin-top: 28px; }
-      .cta a {
-        display: inline-block;
-        background: #18181b;
-        color: #ffffff;
-        padding: 12px 22px;
-        border-radius: 8px;
-        text-decoration: none;
-        font-weight: 600;
-        font-size: 16px;
+      .btn-dark { background: #18181b; color: #fafafa; }
+      .btn-outline { background: #ffffff; color: #18181b; border: 1px solid #e4e4e7; }
+      .btn-dark svg { width: 15px; height: 15px; }
+
+      /* Main */
+      main { max-width: 1024px; margin: 0 auto; padding: 0 20px; }
+
+      .hero { text-align: center; padding: 72px 0 56px; }
+      .hero-badge {
+        display: inline-flex; align-items: center; gap: 8px;
+        border: 1px solid #e4e4e7; background: #f4f4f5; border-radius: 999px;
+        padding: 7px 14px; font-size: 13px; color: #71717a;
       }
-      section { padding: 24px 0; }
+      .hero-badge svg { width: 15px; height: 15px; color: #10b981; }
+      .hero h1 { font-size: 52px; letter-spacing: -0.03em; margin: 18px 0 0; font-weight: 800; }
+      .hero .tagline { font-size: 22px; font-weight: 600; margin: 8px 0 0; }
+      .hero .lead {
+        font-size: 17px; color: #52525b; max-width: 640px; margin: 18px auto 0;
+      }
+      .hero .ctas { margin-top: 30px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+      section { padding: 22px 0; }
       .card {
-        border: 1px solid #e4e4e7;
-        border-radius: 12px;
-        padding: 22px 24px;
-        margin-bottom: 20px;
-        background: #ffffff;
+        border: 1px solid #e4e4e7; border-radius: 14px; padding: 26px 28px;
+        background: #ffffff; margin-bottom: 20px;
       }
-      .card h2 { margin: 0 0 10px; font-size: 20px; }
+      .card h2 { margin: 0 0 10px; font-size: 20px; letter-spacing: -0.01em; }
       .card p { margin: 8px 0; color: #52525b; font-size: 15px; }
-      .card ul { margin: 8px 0 0; padding-left: 22px; color: #52525b; font-size: 15px; }
-      .card li { margin-bottom: 8px; }
+      .card ul { margin: 10px 0 0; padding-left: 22px; color: #52525b; font-size: 15px; }
+      .card li { margin-bottom: 10px; }
+      .card a { text-decoration: underline; text-underline-offset: 2px; font-weight: 500; }
+
       .features {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        gap: 16px;
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 16px; margin-bottom: 20px;
       }
       .feature {
-        border: 1px solid #e4e4e7;
-        border-radius: 12px;
-        padding: 20px;
+        border: 1px solid #e4e4e7; border-radius: 14px; padding: 22px;
+        background: #ffffff;
       }
-      .feature h3 { margin: 0 0 8px; font-size: 17px; }
-      .feature p { margin: 0; color: #52525b; font-size: 14px; }
-      footer {
-        border-top: 1px solid #e4e4e7;
-        margin-top: 32px;
-        padding: 20px;
-        text-align: center;
-        color: #71717a;
-        font-size: 14px;
+      .feature .icon {
+        width: 40px; height: 40px; border-radius: 9px; background: rgba(24, 24, 27, 0.07);
+        display: inline-flex; align-items: center; justify-content: center; margin-bottom: 12px;
       }
-      footer a { color: #18181b; text-decoration: underline; margin: 0 10px; }
-      a { color: #18181b; }
+      .feature .icon svg { width: 20px; height: 20px; }
+      .feature h3 { margin: 0 0 6px; font-size: 17px; letter-spacing: -0.01em; }
+      .feature p { margin: 0; color: #52525b; font-size: 14px; line-height: 1.55; }
+
+      /* Footer */
+      .site-footer { border-top: 1px solid #e4e4e7; background: #f4f4f5; margin-top: 36px; }
+      .footer-inner {
+        max-width: 1024px; margin: 0 auto; padding: 22px 20px; text-align: center;
+        color: #71717a; font-size: 14px;
+      }
+      .site-footer a { text-decoration: underline; text-underline-offset: 2px; margin: 0 10px; }
+
+      @media (max-width: 640px) {
+        .hero h1 { font-size: 38px; }
+        .hero .tagline { font-size: 19px; }
+        .hero { padding: 48px 0 40px; }
+        .card { padding: 20px; }
+      }
     </style>
   </head>
   <body>
-    <header>
+    <header class="site-header">
       <div class="bar">
         <div class="brand">
-          <span class="brand-badge">✈</span>
+          <span class="brand-badge">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>
+          </span>
           <span>Adwuma Wura</span>
         </div>
-        <a class="signin" href="https://adwuma-wura.ashonlogist.website/auth">Sign in</a>
+        <a class="btn btn-outline" href="https://adwuma-wura.ashonlogist.website/auth">Sign in</a>
       </div>
     </header>
 
     <main>
       <div class="hero">
+        <span class="hero-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
+          Built for job seekers in Ghana &amp; beyond
+        </span>
         <h1>Adwuma Wura</h1>
         <p class="tagline">Your personal job-search assistant</p>
-        <p>
+        <p class="lead">
           Adwuma Wura finds relevant job openings for you, flags the ones that may offer
           visa sponsorship, drafts human, tailored applications, and sends and tracks them
           from your own Gmail — all in one workspace.
         </p>
-        <div class="cta"><a href="https://adwuma-wura.ashonlogist.website/auth">Get started free</a></div>
+        <div class="ctas">
+          <a class="btn btn-dark" href="https://adwuma-wura.ashonlogist.website/auth">
+            Get started free
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </a>
+          <a class="btn btn-outline" href="https://adwuma-wura.ashonlogist.website/auth">Sign in</a>
+        </div>
       </div>
 
       <section>
@@ -156,18 +171,22 @@
       <section>
         <div class="features">
           <div class="feature">
+            <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>
             <h3>Curated job discovery</h3>
             <p>A tailored job feed for job seekers, with visa-sponsorship flags on the roles that offer them.</p>
           </div>
           <div class="feature">
+            <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3.5"/></svg></span>
             <h3>AI-drafted applications</h3>
             <p>Turn your profile and a job description into a polished application or follow-up in seconds — then review before sending.</p>
           </div>
           <div class="feature">
+            <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg></span>
             <h3>Review &amp; send</h3>
             <p>Keep every outgoing message in one review queue and send it straight from your own Gmail when you are ready.</p>
           </div>
           <div class="feature">
+            <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></span>
             <h3>Reply tracking</h3>
             <p>Your application tracker updates automatically when employers reply, so you never lose the thread.</p>
           </div>
@@ -194,17 +213,17 @@
           </ul>
           <p>
             Connecting Gmail is optional and you can disconnect it at any time. See the
-            <a href="https://adwuma-wura.ashonlogist.website/privacy.html">Privacy Policy</a>
+            <a href="https://adwuma-wura.ashonlogist.website/privacy">Privacy Policy</a>
             for full details on what we collect and how we use it.
           </p>
         </div>
       </section>
     </main>
 
-    <footer>
-      <div>
+    <footer class="site-footer">
+      <div class="footer-inner">
         <span>© 2026 Adwuma Wura</span>
-        <a href="https://adwuma-wura.ashonlogist.website/privacy.html">Privacy Policy</a>
+        <a href="https://adwuma-wura.ashonlogist.website/privacy">Privacy Policy</a>
         <a href="mailto:aaronashong111@gmail.com">Contact</a>
       </div>
     </footer>
