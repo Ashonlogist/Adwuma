@@ -96,6 +96,34 @@ export function LandingPage() {
         </section>
 
         <section className="mx-auto w-full max-w-5xl px-4 pb-16">
+          <div className="rounded-xl border bg-card p-6 sm:p-8">
+            <h2 className="text-xl font-semibold">Why we ask for Gmail access</h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              Adwuma Wura can send and track your applications from your own Gmail account.
+              That's why, when you connect Gmail, the app requests two permissions:
+            </p>
+            <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted-foreground">
+              <li>
+                <strong>Send mail</strong> — used only to send applications and follow-ups
+                that you have reviewed and approved. Nothing is ever sent automatically.
+              </li>
+              <li>
+                <strong>Read mail</strong> — used only to check the email threads Adwuma
+                Wura sent, so the tracker can tell you when an employer replies. Your other
+                email is never read, scanned, or stored.
+              </li>
+            </ul>
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+              Connecting Gmail is optional and you can disconnect it at any time. See the{' '}
+              <a href="/privacy.html" className="font-medium text-primary underline underline-offset-2">
+                Privacy Policy
+              </a>{' '}
+              for full details on what we collect and how we use it.
+            </p>
+          </div>
+        </section>
+
+        <section className="mx-auto w-full max-w-5xl px-4 pb-16">
           <div className="grid gap-4 sm:grid-cols-2">
             {features.map((f) => (
               <div key={f.title} className="rounded-xl border bg-card p-6">
