@@ -535,9 +535,9 @@ export function SettingsPage() {
                 {(
                   [
                     ['free', 'Totally free', 'Everything open, no prompts.'],
-                    ['donation', 'Donation', 'Everything free, voluntary GHS 5/mo support prompt.'],
-                    ['freemium', 'Freemium', 'Free + AI features gated behind GHS 5/mo (7-day trial).'],
-                    ['paywall', 'Full paywall', 'Entire app behind GHS 5/mo (7-day trial).'],
+                    ['donation', 'Donation', 'Everything free, voluntary GHS 5 support prompt.'],
+                    ['freemium', 'Freemium', 'Free + AI features gated behind GHS 5 (30-day window, 7-day trial).'],
+                    ['paywall', 'Full paywall', 'Entire app behind GHS 5 (30-day window, 7-day trial).'],
                   ] as Array<[MonetizationMode, string, string]>
                 ).map(([value, label, hint]) => (
                   <label

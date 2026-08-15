@@ -17,7 +17,7 @@ const corsHeaders = {
 }
 
 /** Best-effort receipt via the platform emailing system — never blocks the webhook. */
-async function notifyReceipt(email: string, d: Record<string, any>, subscription: Record<string, any>) {
+async function notifyReceipt(email: string, d: Record<string, any>, renewsAt: string | null) {
   try {
     const base = Deno.env.get('SUPABASE_URL')
     const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
@@ -26,12 +26,12 @@ async function notifyReceipt(email: string, d: Record<string, any>, subscription
       to: email,
       template: 'receipt',
       data: {
-        plan: 'Adwuma Supporter — GHS 5/mo',
+        plan: 'Adwuma Supporter — GHS 5',
         amount: d.currency && d.amount
           ? `${d.currency} ${(Number(d.amount) / 100).toLocaleString('en-GB')}`
           : 'GHS 5',
         paid_at: d.paid_at ?? null,
-        renews_at: subscription.next_payment_date ?? null,
+        renews_at: renewsAt,
       },
     }
     await fetch(`${base}/functions/v1/send-email`, {
@@ -57,10 +57,20 @@ async function verifySignature(rawBody: string, header: string | null): Promise<
   return hex === header
 }
 
-function monthFrom(iso: string | null): string {
-  const d = iso ? new Date(iso) : new Date()
-  d.setMonth(d.getMonth() + 1)
-  return d.toISOString()
+/**
+ * One-time payments grant a time window instead of auto-renewing.
+ * Each GHS 5 paid = 30 days of access (GHS 12 -> ~72 days, etc.).
+ */
+function expiryFromAmount(amountPesewas: number, refIso: string | null): string {
+  const ghs = amountPesewas / 100
+  const days = Math.max(1, Math.round(ghs / 5) * 30)
+  const base = refIso ? new Date(refIso) : new Date()
+  return new Date(base.getTime() + days * 86_400_000).toISOString()
+}
+
+function expiryFrom(amountPesewas: number | undefined, refIso: string | null, nextPaymentDate: unknown): string {
+  if (nextPaymentDate) return String(nextPaymentDate)
+  return expiryFromAmount(Number(amountPesewas ?? 500), refIso)
 }
 
 Deno.serve(async (req) => {
@@ -89,7 +99,7 @@ Deno.serve(async (req) => {
     const patch: Record<string, unknown> = { status: 'active', updated_at: new Date().toISOString() }
     if (email) patch.provider_email = email
     if (code) patch.provider_subscription_code = code
-    if (subscription.next_payment_date) patch.renews_at = subscription.next_payment_date
+    patch.renews_at = expiryFrom(d.amount, d.paid_at ?? null, subscription.next_payment_date)
 
     if (event.event === 'subscription.disable') {
       patch.status = 'canceled'
@@ -102,7 +112,7 @@ Deno.serve(async (req) => {
       const { data: row } = await sb.from('subscriptions').select('id,user_id').eq('provider_subscription_code', code).maybeSingle()
       if (row) {
         await sb.from('subscriptions').update(patch).eq('id', row.id)
-        if (event.event === 'charge.success' && email) await notifyReceipt(email, d, subscription)
+        if (event.event === 'charge.success' && email) await notifyReceipt(email, d, patch.renews_at as string | null)
         return new Response('ok', { status: 200, headers: corsHeaders })
       }
     }
@@ -111,7 +121,7 @@ Deno.serve(async (req) => {
       const { data: row } = await sb.from('subscriptions').select('id,user_id').eq('provider_email', email).maybeSingle()
       if (row) {
         await sb.from('subscriptions').update(patch).eq('id', row.id)
-        if (event.event === 'charge.success') await notifyReceipt(email, d, subscription)
+        if (event.event === 'charge.success') await notifyReceipt(email, d, patch.renews_at as string | null)
         return new Response('ok', { status: 200, headers: corsHeaders })
       }
       // Unknown payer with no prior row (webhook beat the subscribe call).
@@ -125,9 +135,9 @@ Deno.serve(async (req) => {
           plan: 'supporter-ghs5',
           ...(code ? { provider_subscription_code: code } : {}),
           started_at: d.paid_at ?? new Date().toISOString(),
-          renews_at: subscription.next_payment_date ?? monthFrom(d.paid_at ?? null),
+          renews_at: expiryFrom(d.amount, d.paid_at ?? null, subscription.next_payment_date),
         }, { onConflict: 'user_id' })
-        if (event.event === 'charge.success') await notifyReceipt(email, d, subscription)
+        if (event.event === 'charge.success') await notifyReceipt(email, d, patch.renews_at as string | null)
       }
     }
     return new Response('ok', { status: 200, headers: corsHeaders })

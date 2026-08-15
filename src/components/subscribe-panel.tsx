@@ -31,8 +31,8 @@ export function SubscribePanel({ variant = 'card' }: { variant?: 'card' | 'paywa
   const voluntary = mode === 'donation'
   const title = voluntary ? 'Support Adwuma Wura' : 'Adwuma Wura Premium'
   const subtitle = voluntary
-    ? 'Adwuma Wura is free for job-seekers. If it helps, chip in GHS 5/month — completely optional.'
-    : 'Unlock everything with GHS 5/month.'
+    ? 'Adwuma Wura is free for job-seekers. If it helps, chip in GHS 5 — completely optional.'
+    : 'Unlock everything with a one-time GHS 5 payment (30 days).'
 
   async function subscribe() {
     setBusy(true)
@@ -78,7 +78,7 @@ export function SubscribePanel({ variant = 'card' }: { variant?: 'card' | 'paywa
               <CreditCard className="size-3.5" /> Cards
             </span>
             <span className="rounded-full bg-background px-2 py-0.5 ring-1 ring-border">
-              {voluntary ? 'voluntary' : `GHS 5 / month`}
+              {voluntary ? 'voluntary' : `GHS 5 · 30 days`}
             </span>
             {!voluntary && trialActive && (
               <span className="rounded-full bg-primary/10 px-2 py-0.5 text-primary ring-1 ring-primary/20">
@@ -91,9 +91,9 @@ export function SubscribePanel({ variant = 'card' }: { variant?: 'card' | 'paywa
             <Button className="w-full sm:w-auto" onClick={() => void subscribe()} disabled={busy}>
               {busy && <Loader2 className="size-4 animate-spin" />}
               <Heart className="size-4" />
-              {voluntary ? 'Support Adwuma Wura — GHS 5/mo' : trialActive ? 'Continue with Premium' : 'Subscribe — GHS 5/mo'}
+              {voluntary ? 'Support Adwuma Wura — GHS 5' : trialActive ? 'Continue with Premium' : 'Pay once — GHS 5 · 30 days'}
             </Button>
-            {!voluntary && <span className="w-full text-xs text-muted-foreground sm:w-auto">Cancel anytime. MoMo or card.</span>}
+            {!voluntary && <span className="w-full text-xs text-muted-foreground sm:w-auto">MoMo or card. No auto-renewal.</span>}
           </div>
         </>
       )}
@@ -116,7 +116,7 @@ export function SubscribePanel({ variant = 'card' }: { variant?: 'card' | 'paywa
         <Card className="w-full max-w-md">
           <CardContent className="pt-6">
             <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              {TRIAL_DAYS}-day free trial · then GHS 5/month
+              {TRIAL_DAYS}-day free trial · then GHS 5 (one-time)
             </p>
             {inner}
           </CardContent>

@@ -1,10 +1,11 @@
-// Starts a Paystack subscription for the signed-in user (MoMo or card, GHS).
-// Creates the Paystack customer + plan on demand, then returns the hosted
-// authorization URL the browser should redirect to. The paystack-webhook
-// function confirms the payment and activates the user's subscription.
+// Starts a one-time Adwuma Wura supporter payment for the signed-in user
+// (MTN MoMo, card, or bank; GHS). Returns the hosted authorization URL the
+// browser should redirect to. Paystack mobile money is one-time only, so there
+// is no auto-renewing subscription: a successful payment grants a time window
+// (set in paystack-webhook from the amount paid), and the user pays again when
+// it lapses.
 //
-// Env: PAYSTACK_SECRET_KEY (sk_test_*/sk_live_*). Optionally PAYSTACK_PLAN_CODE
-// to reuse a plan created in the Paystack dashboard.
+// Env: PAYSTACK_SECRET_KEY (sk_test_*/sk_live_*).
 
 import { getSupabaseAdmin } from '../_shared/supabase.ts'
 import { getUserFromRequest } from '../_shared/auth.ts'
@@ -30,6 +31,12 @@ async function paystackFetch(key: string, path: string, body?: Record<string, un
   return data.data
 }
 
+function isActive(sub: { status?: string; renews_at?: string | null } | null): boolean {
+  if (!sub || sub.status !== 'active') return false
+  if (sub.renews_at && new Date(sub.renews_at).getTime() <= Date.now()) return false
+  return true
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   const user = await getUserFromRequest(req)
@@ -43,7 +50,7 @@ Deno.serve(async (req) => {
       .select('*')
       .eq('user_id', user.id)
       .maybeSingle()
-    if (existing && existing.status === 'active') {
+    if (isActive(existing)) {
       return new Response(JSON.stringify({ already_active: true }), { headers: { ...corsHeaders, 'content-type': 'application/json' } })
     }
 
@@ -65,7 +72,7 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: 'no email on account' }), { status: 400, headers: { ...corsHeaders, 'content-type': 'application/json' } })
     }
 
-    // Customer
+    // Customer (used by the webhook to match a payment to this account).
     let customer
     try {
       customer = await paystackFetch(key, '/customer', { email, first_name: profile?.full_name })
@@ -75,33 +82,10 @@ Deno.serve(async (req) => {
       if (!customer) throw new Error('could not create or find Paystack customer')
     }
 
-    // Plan (create once, reuse by name on later runs so repeat calls are idempotent)
-    const PLAN_NAME = 'Adwuma Wura Supporter (GHS 5 / month)'
-    let plan: { plan_code?: string } | null = null
-    const planList = await paystackFetch(key, '/plan?perPage=100').catch(() => [])
-    if (Array.isArray(planList)) {
-      plan = planList.find((p: { name?: string }) => p?.name === PLAN_NAME) ?? null
-    }
-    if (!plan) {
-      try {
-        plan = await paystackFetch(key, '/plan', {
-          name: PLAN_NAME,
-          amount: AMOUNT_PESEWAS,
-          interval: 'monthly',
-          currency: 'GHS',
-        })
-      } catch {
-        plan = null
-      }
-    }
-    if (!plan?.plan_code) throw new Error('could not create or find Paystack plan')
-
-    // Hosted checkout: the customer pays on Paystack's pages, which auto-creates
-    // the subscription and fires a webhook (subscription.create / charge.success)
-    // that activates the row in our DB via paystack-webhook.
+    // One-time checkout: MoMo + card + bank. The customer pays on Paystack's
+    // pages, then the webhook grants the time window.
     const init = await paystackFetch(key, '/transaction/initialize', {
       email,
-      plan: plan.plan_code,
       amount: AMOUNT_PESEWAS,
       currency: 'GHS',
       channels: ['card', 'bank', 'mobile_money'],

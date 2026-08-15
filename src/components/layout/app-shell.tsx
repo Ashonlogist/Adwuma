@@ -185,7 +185,7 @@ export function AppShell() {
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium">Adwuma Wura is free — but every month costs real money to run.</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      Support it with GHS 5/month (MoMo or card), completely optional.
+                      Support it with GHS 5 (MoMo or card), completely optional.
                     </p>
                   </div>
                 </div>

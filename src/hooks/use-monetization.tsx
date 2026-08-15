@@ -67,7 +67,9 @@ export function MonetizationProvider({ children }: { children: ReactNode }) {
     [trialEndsAt],
   )
 
-  const subscribed = subscription?.status === 'active'
+  const subscribed = subscription?.status === 'active' && Boolean(
+    subscription.renews_at && new Date(subscription.renews_at).getTime() > Date.now(),
+  )
 
   const isPremium = useMemo(() => {
     if (mode === 'free' || mode === 'donation') return true
