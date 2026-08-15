@@ -207,30 +207,43 @@ export function ApplicationsPage() {
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Role</TableHead>
-                    <TableHead>Company</TableHead>
-                    <TableHead>Channel</TableHead>
-                    <TableHead>Sent</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filtered.map((app) => (
-                    <TrackerRow
-                      key={app.id}
-                      app={app}
-                      onStatus={(s) => setStatus(app, s)}
-                      onFollowUp={() => draftFollowUp(app)}
-                    />
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <>
+              <div className="hidden overflow-x-auto md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Role</TableHead>
+                      <TableHead>Company</TableHead>
+                      <TableHead>Channel</TableHead>
+                      <TableHead>Sent</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filtered.map((app) => (
+                      <TrackerRow
+                        key={app.id}
+                        app={app}
+                        onStatus={(s) => setStatus(app, s)}
+                        onFollowUp={() => draftFollowUp(app)}
+                      />
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <div className="space-y-3 md:hidden">
+                {filtered.map((app) => (
+                  <TrackerCard
+                    key={app.id}
+                    app={app}
+                    onStatus={(s) => setStatus(app, s)}
+                    onFollowUp={() => draftFollowUp(app)}
+                  />
+                ))}
+              </div>
+            </>
           )}
         </CardContent>
       </Card>
@@ -278,6 +291,61 @@ function StatusSummary({ counts }: { counts: Record<string, number> }) {
   )
 }
 
+function StatusPills({
+  current,
+  onSelect,
+}: {
+  current: ApplicationStatus
+  onSelect: (s: ApplicationStatus) => void
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {Object.entries(APPLICATION_STATUS_META)
+        .filter(([k]) => k !== 'drafted')
+        .map(([k, m]) => (
+          <button
+            key={k}
+            onClick={() => onSelect(k as ApplicationStatus)}
+            className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-colors ${
+              current === k
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-border text-muted-foreground hover:bg-accent'
+            }`}
+            title={`Mark as ${m.label}`}
+          >
+            {k === 'rejected' ? (
+              <XCircle className="size-3" />
+            ) : k === 'offer' ? (
+              <CheckCircle2 className="size-3" />
+            ) : null}
+            {m.label}
+          </button>
+        ))}
+    </div>
+  )
+}
+
+function ReplyBlock({ app }: { app: ApplicationWithRelations }) {
+  if (!app.last_reply_snippet) return null
+  return (
+    <div className="mt-1 max-w-[18rem]">
+      <p className="line-clamp-2 text-xs text-muted-foreground">
+        <span className="font-medium text-emerald-600">Reply:</span> {app.last_reply_snippet}
+      </p>
+      {app.gmail_thread_id && (
+        <a
+          href={`https://mail.google.com/mail/u/0/#all/${app.gmail_thread_id}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-0.5 inline-flex items-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
+        >
+          View thread <ExternalLink className="size-3" />
+        </a>
+      )}
+    </div>
+  )
+}
+
 function TrackerRow({
   app,
   onStatus,
@@ -300,23 +368,7 @@ function TrackerRow({
             </span>
           )}
         </div>
-        {app.last_reply_snippet && (
-          <div className="mt-1 max-w-[18rem]">
-            <p className="line-clamp-2 text-xs text-muted-foreground">
-              <span className="font-medium text-emerald-600">Reply:</span> {app.last_reply_snippet}
-            </p>
-            {app.gmail_thread_id && (
-              <a
-                href={`https://mail.google.com/mail/u/0/#all/${app.gmail_thread_id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-0.5 inline-flex items-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
-              >
-                View thread <ExternalLink className="size-3" />
-              </a>
-            )}
-          </div>
-        )}
+        <ReplyBlock app={app} />
       </TableCell>
       <TableCell>
         <span className="flex items-center gap-1 text-muted-foreground">
@@ -334,29 +386,7 @@ function TrackerRow({
         {app.sent_at && <div className="text-xs text-muted-foreground/70">{formatRelative(app.sent_at)}</div>}
       </TableCell>
       <TableCell>
-        <div className="flex flex-wrap gap-1.5">
-          {Object.entries(APPLICATION_STATUS_META)
-            .filter(([k]) => k !== 'drafted')
-            .map(([k, m]) => (
-              <button
-                key={k}
-                onClick={() => onStatus(k as ApplicationStatus)}
-                className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-colors ${
-                  app.status === k
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-border text-muted-foreground hover:bg-accent'
-                }`}
-                title={`Mark as ${m.label}`}
-              >
-                {k === 'rejected' ? (
-                  <XCircle className="size-3" />
-                ) : k === 'offer' ? (
-                  <CheckCircle2 className="size-3" />
-                ) : null}
-                {m.label}
-              </button>
-            ))}
-        </div>
+        <StatusPills current={app.status} onSelect={onStatus} />
         {needsFollowUp && (
           <Button variant="outline" size="sm" className="mt-2" onClick={onFollowUp}>
             <Sparkles className="size-3.5" /> Draft follow-up
@@ -369,5 +399,57 @@ function TrackerRow({
         </div>
       </TableCell>
     </TableRow>
+  )
+}
+
+/** Mobile: the tracker table becomes a stacked card list — no sideways scroll. */
+function TrackerCard({
+  app,
+  onStatus,
+  onFollowUp,
+}: {
+  app: ApplicationWithRelations
+  onStatus: (s: ApplicationStatus) => void
+  onFollowUp: () => void
+}) {
+  const needsFollowUp = app.status === 'sent' && dueForFollowUp(app.sent_at, 5)
+  return (
+    <div className="rounded-lg border p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="font-medium leading-snug">{app.job?.title ?? 'Speculative outreach'}</p>
+          <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+            <Building2 className="size-3" /> {app.company?.name ?? app.job?.company_name ?? '—'}
+          </p>
+        </div>
+        {needsFollowUp && (
+          <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-700">
+            follow-up due
+          </span>
+        )}
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <Badge variant="outline" className="gap-1">
+          {CHANNEL_META[app.channel]?.icon}
+          {CHANNEL_META[app.channel]?.label}
+        </Badge>
+        <span>
+          Sent {app.sent_at ? formatDate(app.sent_at) : '—'}
+          {app.sent_at ? ` (${formatRelative(app.sent_at)})` : ''}
+        </span>
+      </div>
+
+      <ReplyBlock app={app} />
+
+      <div className="mt-3 border-t pt-3">
+        <StatusPills current={app.status} onSelect={onStatus} />
+        {needsFollowUp && (
+          <Button variant="outline" size="sm" className="mt-2" onClick={onFollowUp}>
+            <Sparkles className="size-3.5" /> Draft follow-up
+          </Button>
+        )}
+      </div>
+    </div>
   )
 }
