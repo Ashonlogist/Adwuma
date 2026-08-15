@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Adwuma Wura</title>
+    <meta
+      name="description"
+      content="Adwuma Wura is a job-search assistant: find relevant job openings, spot roles that may offer visa sponsorship, draft human and tailored applications, and send and track them from your own Gmail."
+    />
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        background: #ffffff;
+        color: #18181b;
+        line-height: 1.6;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        background: #ffffff;
+        border-bottom: 1px solid #e4e4e7;
+      }
+      .bar {
+        max-width: 1000px;
+        margin: 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 20px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        font-size: 18px;
+      }
+      .brand-badge {
+        width: 30px;
+        height: 30px;
+        border-radius: 6px;
+        background: #18181b;
+        color: #ffffff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 15px;
+      }
+      .signin {
+        background: #18181b;
+        color: #ffffff;
+        border: 0;
+        border-radius: 8px;
+        padding: 8px 16px;
+        font-size: 14px;
+        text-decoration: none;
+      }
+      main { max-width: 1000px; margin: 0 auto; padding: 0 20px; }
+      .hero { text-align: center; padding: 64px 0 40px; }
+      .hero h1 { font-size: 44px; margin: 0; letter-spacing: -0.02em; }
+      .tagline { font-size: 22px; margin: 10px 0 0; }
+      .hero p { font-size: 17px; color: #52525b; max-width: 640px; margin: 16px auto 0; }
+      .cta { margin-top: 28px; }
+      .cta a {
+        display: inline-block;
+        background: #18181b;
+        color: #ffffff;
+        padding: 12px 22px;
+        border-radius: 8px;
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 16px;
+      }
+      section { padding: 24px 0; }
+      .card {
+        border: 1px solid #e4e4e7;
+        border-radius: 12px;
+        padding: 22px 24px;
+        margin-bottom: 20px;
+        background: #ffffff;
+      }
+      .card h2 { margin: 0 0 10px; font-size: 20px; }
+      .card p { margin: 8px 0; color: #52525b; font-size: 15px; }
+      .card ul { margin: 8px 0 0; padding-left: 22px; color: #52525b; font-size: 15px; }
+      .card li { margin-bottom: 8px; }
+      .features {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 16px;
+      }
+      .feature {
+        border: 1px solid #e4e4e7;
+        border-radius: 12px;
+        padding: 20px;
+      }
+      .feature h3 { margin: 0 0 8px; font-size: 17px; }
+      .feature p { margin: 0; color: #52525b; font-size: 14px; }
+      footer {
+        border-top: 1px solid #e4e4e7;
+        margin-top: 32px;
+        padding: 20px;
+        text-align: center;
+        color: #71717a;
+        font-size: 14px;
+      }
+      footer a { color: #18181b; text-decoration: underline; margin: 0 10px; }
+      a { color: #18181b; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <div class="brand">
+          <span class="brand-badge">✈</span>
+          <span>Adwuma Wura</span>
+        </div>
+        <a class="signin" href="https://adwuma-wura.ashonlogist.website/auth">Sign in</a>
+      </div>
+    </header>
+
+    <main>
+      <div class="hero">
+        <h1>Adwuma Wura</h1>
+        <p class="tagline">Your personal job-search assistant</p>
+        <p>
+          Adwuma Wura finds relevant job openings for you, flags the ones that may offer
+          visa sponsorship, drafts human, tailored applications, and sends and tracks them
+          from your own Gmail — all in one workspace.
+        </p>
+        <div class="cta"><a href="https://adwuma-wura.ashonlogist.website/auth">Get started free</a></div>
+      </div>
+
+      <section>
+        <div class="card">
+          <h2>What is Adwuma Wura?</h2>
+          <p>
+            Adwuma Wura is a job-search assistant for job seekers in Ghana and beyond. Its
+            purpose is simple: help you find the right openings, spot the ones that may offer
+            visa sponsorship, and apply well — without sending a single message you haven't
+            reviewed.
+          </p>
+          <p>
+            It curates relevant jobs into one feed, turns your profile and a job description
+            into a polished, human application, and sends it from your own Gmail account.
+            Adwuma Wura then tracks the thread and lets you know when an employer replies.
+          </p>
+        </div>
+      </section>
+
+      <section>
+        <div class="features">
+          <div class="feature">
+            <h3>Curated job discovery</h3>
+            <p>A tailored job feed for job seekers, with visa-sponsorship flags on the roles that offer them.</p>
+          </div>
+          <div class="feature">
+            <h3>AI-drafted applications</h3>
+            <p>Turn your profile and a job description into a polished application or follow-up in seconds — then review before sending.</p>
+          </div>
+          <div class="feature">
+            <h3>Review &amp; send</h3>
+            <p>Keep every outgoing message in one review queue and send it straight from your own Gmail when you are ready.</p>
+          </div>
+          <div class="feature">
+            <h3>Reply tracking</h3>
+            <p>Your application tracker updates automatically when employers reply, so you never lose the thread.</p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="card">
+          <h2>Why we ask for Gmail access</h2>
+          <p>
+            Adwuma Wura can send and track your applications from your own Gmail account.
+            That's why, when you connect Gmail, the app requests two permissions:
+          </p>
+          <ul>
+            <li>
+              <strong>Send mail</strong> — used only to send applications and follow-ups that
+              you have reviewed and approved. Nothing is ever sent automatically.
+            </li>
+            <li>
+              <strong>Read mail</strong> — used only to check the email threads Adwuma Wura
+              sent, so the tracker can tell you when an employer replies. Your other email is
+              never read, scanned, or stored.
+            </li>
+          </ul>
+          <p>
+            Connecting Gmail is optional and you can disconnect it at any time. See the
+            <a href="https://adwuma-wura.ashonlogist.website/privacy.html">Privacy Policy</a>
+            for full details on what we collect and how we use it.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div>
+        <span>© 2026 Adwuma Wura</span>
+        <a href="https://adwuma-wura.ashonlogist.website/privacy.html">Privacy Policy</a>
+        <a href="mailto:aaronashong111@gmail.com">Contact</a>
+      </div>
+    </footer>
+  </body>
+</html>
