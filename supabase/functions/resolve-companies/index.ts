@@ -11,8 +11,13 @@ import { errMsg, sleep } from '../_shared/ai.ts'
 // Jobs that cannot be resolved stay unlinked and are hidden from the feed,
 // but get retried automatically on the next run.
 
-const MAX_PER_RUN = 20
+const MAX_PER_RUN = 40
 const PAGE_SIZE = 2000
+// Free lookups (Wikidata + domain probes) are slow; cap a run by wall-clock so
+// it always finishes inside the Edge Function's 150s idle budget. Name-only
+// links to companies that already have a website cost nothing, so they always
+// run first and are never counted against the time budget.
+const TIME_BUDGET_MS = 60_000
 
 type CompanyRow = { id: string; name: string; website: string | null; country: string | null }
 
@@ -51,13 +56,41 @@ async function resolveOwner(sb: ReturnType<typeof getSupabaseAdmin>, ownerId: st
   const resolved: string[] = []
   const linked: string[] = []
   const failed: string[] = []
+  const start = Date.now()
+  let budgetExhausted = false
+
+  async function linkJobs(name: string, companyId: string) {
+    await sb
+      .from('jobs')
+      .update({ company_id: companyId, updated_at: new Date().toISOString() })
+      .eq('owner_id', ownerId)
+      .eq('company_name', name)
+      .is('company_id', null)
+  }
 
   for (const [key, country] of candidates) {
-    if (resolved.length + failed.length >= MAX_PER_RUN) break
     const name = byName.get(key)?.name ?? key
+    const existing = byName.get(key)
+
+    // Fast path: the company record already has a website — just link jobs.
+    // No web lookups, never blocked by MAX_PER_RUN, still budgeted by time.
+    if (existing?.website) {
+      if (Date.now() - start > TIME_BUDGET_MS) {
+        budgetExhausted = true
+        break
+      }
+      await linkJobs(name, existing.id)
+      linked.push(name)
+      continue
+    }
+
+    if (budgetExhausted || resolved.length + failed.length >= MAX_PER_RUN) break
+    if (Date.now() - start > TIME_BUDGET_MS) {
+      budgetExhausted = true
+      break
+    }
     try {
       const website = await resolveCompanyWebsite(name, country, { useAi: false })
-      const existing = byName.get(key)
       let companyId = existing?.id ?? null
 
       if (website) {
@@ -92,19 +125,14 @@ async function resolveOwner(sb: ReturnType<typeof getSupabaseAdmin>, ownerId: st
       }
 
       if (companyId) {
-        await sb
-          .from('jobs')
-          .update({ company_id: companyId, updated_at: new Date().toISOString() })
-          .eq('owner_id', ownerId)
-          .eq('company_name', name)
-          .is('company_id', null)
+        await linkJobs(name, companyId)
         linked.push(name)
       }
     } catch (err) {
       console.error(`resolve-companies: ${name}`, errMsg(err))
       failed.push(name)
     }
-    await sleep(600) // polite pacing (Wikidata throttles)
+    await sleep(300) // polite pacing (Wikidata throttles)
   }
 
   return { ownerId, resolved: resolved.length, linked: linked.length, failed: failed.length }
