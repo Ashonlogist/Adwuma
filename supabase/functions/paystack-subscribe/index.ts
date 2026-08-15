@@ -12,7 +12,6 @@ import { corsHeaders } from '../_shared/cors.ts'
 import { errMsg } from '../_shared/ai.ts'
 
 const API = 'https://api.paystack.co'
-const PLAN_CODE = 'adwuma-supporter-ghs5'
 const AMOUNT_PESEWAS = 500 // GHS 5 = 500 pesewas
 
 async function paystackFetch(key: string, path: string, body?: Record<string, unknown>) {
@@ -76,49 +75,40 @@ Deno.serve(async (req) => {
       if (!customer) throw new Error('could not create or find Paystack customer')
     }
 
-    // Plan (create once, reuse by code)
-    let plan
-    try {
-      plan = await paystackFetch(key, '/plan', {
-        name: 'Adwuma Wura Supporter (GHS 5 / month)',
-        amount: AMOUNT_PESEWAS,
-        interval: 'monthly',
-        currency: 'GHS',
-        plan_code: PLAN_CODE,
-      })
-    } catch {
-      const res = await fetch(`${API}/plan/${PLAN_CODE}`, { headers: { Authorization: `Bearer ${key}` } })
-      const data = await res.json().catch(() => ({}))
-      plan = data?.data
-      if (!plan) throw new Error('could not create or find Paystack plan')
+    // Plan (create once, reuse by name on later runs so repeat calls are idempotent)
+    const PLAN_NAME = 'Adwuma Wura Supporter (GHS 5 / month)'
+    let plan: { plan_code?: string } | null = null
+    const planList = await paystackFetch(key, '/plan?perPage=100').catch(() => [])
+    if (Array.isArray(planList)) {
+      plan = planList.find((p: { name?: string }) => p?.name === PLAN_NAME) ?? null
     }
+    if (!plan) {
+      try {
+        plan = await paystackFetch(key, '/plan', {
+          name: PLAN_NAME,
+          amount: AMOUNT_PESEWAS,
+          interval: 'monthly',
+          currency: 'GHS',
+        })
+      } catch {
+        plan = null
+      }
+    }
+    if (!plan?.plan_code) throw new Error('could not create or find Paystack plan')
 
-    // Subscription -> hosted authorization URL
-    const sub = await paystackFetch(key, '/subscription', {
-      customer: customer.customer_code,
+    // Hosted checkout: the customer pays on Paystack's pages, which auto-creates
+    // the subscription and fires a webhook (subscription.create / charge.success)
+    // that activates the row in our DB via paystack-webhook.
+    const init = await paystackFetch(key, '/transaction/initialize', {
+      email,
       plan: plan.plan_code,
+      amount: AMOUNT_PESEWAS,
+      currency: 'GHS',
     })
-    const subscriptionCode = sub.subscription_code
-    if (subscriptionCode) {
-      await sb
-        .from('subscriptions')
-        .upsert(
-          {
-            user_id: user.id,
-            provider_email: email,
-            status: 'active',
-            provider: 'paystack',
-            plan: PLAN_CODE,
-            provider_customer_code: customer.customer_code,
-            provider_subscription_code: subscriptionCode,
-            renews_at: sub.next_payment_date ?? null,
-          },
-          { onConflict: 'provider_subscription_code' },
-        )
-    }
+    const authorizationUrl = init.authorization_url ?? null
 
     return new Response(
-      JSON.stringify({ authorization_url: sub.authorization_url ?? null, subscription_code: subscriptionCode }),
+      JSON.stringify({ authorization_url: authorizationUrl }),
       { headers: { ...corsHeaders, 'content-type': 'application/json' } },
     )
   } catch (err) {
