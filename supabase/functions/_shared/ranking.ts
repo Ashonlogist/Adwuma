@@ -1,7 +1,7 @@
 // Shared ranking logic used by the HTTP rank-jobs function AND by the
 // scheduled ingestion functions (so newly ingested jobs get scored right away).
 
-import { callClaude, parseJsonArray, errMsg } from './ai.ts'
+import { callClaude, parseJsonArray, errMsg, sleep } from './ai.ts'
 import { getSupabaseAdmin } from './supabase.ts'
 
 export async function rankJobResults(
@@ -108,6 +108,9 @@ export async function scorePendingJobs(ownerId: string, maxJobs = 60): Promise<n
         .eq('owner_id', ownerId)
     }
     scored += results.length
+    // Free-tier providers (poolside:free, Gemini free) throttle per minute.
+    // A short gap between batches lets a single run ride out the window.
+    await sleep(1500)
   }
   return scored
 }

@@ -141,7 +141,22 @@ export async function resolveCompany(
   name: string,
   country?: string | null,
 ): Promise<ResolvedCompanyInput> {
-  return invokeOr('resolve-company', { name, country }, () => resolveCompanyLocal(name, country))
+  if (mode() === 'supabase') {
+    try {
+      return await invoke<ResolvedCompanyInput>('resolve-company', { name, country })
+    } catch (err) {
+      console.warn('[adwuma] resolve-company unavailable:', err)
+      // Never persist a fabricated ".example.com" website in production — the
+      // draft page asks the user to type the real URL instead.
+      return {
+        name,
+        website: null,
+        country: country ?? null,
+        notes: 'Website resolution failed — add the real URL manually.',
+      }
+    }
+  }
+  return resolveCompanyLocal(name, country)
 }
 
 // ---------------------------------------------------------------------------
@@ -170,7 +185,17 @@ function discoverContactsLocal(company: Company): DiscoveredContactInput[] {
 export async function discoverContacts(
   company: Company,
 ): Promise<DiscoveredContactInput[]> {
-  return invokeOr('discover-contacts', { company }, () => discoverContactsLocal(company))
+  if (mode() === 'supabase') {
+    try {
+      return await invoke<DiscoveredContactInput[]>('discover-contacts', { company })
+    } catch (err) {
+      console.warn('[adwuma] discover-contacts unavailable:', err)
+      // Never fabricate fake emails/numbers in production — the draft page
+      // creates an empty placeholder contact the user can fill in manually.
+      return []
+    }
+  }
+  return discoverContactsLocal(company)
 }
 
 // ---------------------------------------------------------------------------

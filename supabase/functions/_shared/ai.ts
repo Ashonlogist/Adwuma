@@ -14,12 +14,12 @@ export type ClaudeResult = {
 /**
  * Ask an LLM for text. Provider order:
  *   1. Anthropic (CLAUDE_MODEL) if ANTHROPIC_API_KEY is set
- *   2. OpenRouter (OPENROUTER_MODEL) if OPENROUTER_API_KEY is set — free
- *      models (e.g. "deepseek/deepseek-chat-v3-0324:free") give a large,
- *      quota-friendly pool that won't stall batch scoring the way free Gemini
- *      throttling does.
+ *   2. OpenRouter (OPENROUTER_MODEL) if OPENROUTER_API_KEY is set
  *   3. Google Gemini free tier if GEMINI_API_KEY is set
- * Throws if none is configured so callers can degrade gracefully.
+ * If the first provider errors (rate limits, outages, bad responses) we fall
+ * through to the next configured provider, so a single exhausted free-tier
+ * quota never breaks drafting or batch scoring. Throws only when all
+ * configured providers fail.
  */
 export async function callClaude(opts: {
   system: string
@@ -27,13 +27,26 @@ export async function callClaude(opts: {
   json?: boolean
   maxTokens?: number
 }): Promise<string> {
+  const providers: Array<{ name: string; key: string; fn: typeof callAnthropic }> = []
   const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY')
   const openRouterKey = Deno.env.get('OPENROUTER_API_KEY')
   const geminiKey = Deno.env.get('GEMINI_API_KEY')
-  if (anthropicKey) return callAnthropic(opts, anthropicKey)
-  if (openRouterKey) return callOpenRouter(opts, openRouterKey)
-  if (geminiKey) return callGemini(opts, geminiKey)
-  throw new Error('No AI provider configured (set ANTHROPIC_API_KEY, OPENROUTER_API_KEY or GEMINI_API_KEY)')
+  if (anthropicKey) providers.push({ name: 'Anthropic', key: anthropicKey, fn: callAnthropic })
+  if (openRouterKey) providers.push({ name: 'OpenRouter', key: openRouterKey, fn: callOpenRouter })
+  if (geminiKey) providers.push({ name: 'Gemini', key: geminiKey, fn: callGemini })
+  if (providers.length === 0) {
+    throw new Error('No AI provider configured (set ANTHROPIC_API_KEY, OPENROUTER_API_KEY or GEMINI_API_KEY)')
+  }
+  let lastErr: unknown
+  for (const p of providers) {
+    try {
+      return await p.fn(opts, p.key)
+    } catch (err) {
+      lastErr = err
+      console.warn(`[adwuma-ai] ${p.name} failed (${errMsg(err).slice(0, 140)}), trying next provider`)
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('All AI providers failed')
 }
 
 async function callAnthropic(opts: {
@@ -148,6 +161,8 @@ async function callGemini(opts: {
 /**
  * Free tiers throttle with HTTP 429. Instead of failing a whole batch run, wait
  * with exponential backoff and retry a few times so a run can ride out a burst.
+ * A DAILY cap (e.g. OpenRouter "free-models-per-day") won't clear in seconds,
+ * so those are not retried — the caller falls through to the next provider.
  */
 async function retryOnQuota<T>(fn: () => Promise<T>): Promise<T> {
   const delays = [2_000, 4_000, 8_000, 15_000]
@@ -156,6 +171,7 @@ async function retryOnQuota<T>(fn: () => Promise<T>): Promise<T> {
       return await fn()
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
+      if (/free-models-per-day|daily.*limit|limit.*daily/i.test(msg)) throw err
       if (attempt >= delays.length || !/429|quota|rate.?limit|Resource has been exhausted/i.test(msg)) {
         throw err
       }
