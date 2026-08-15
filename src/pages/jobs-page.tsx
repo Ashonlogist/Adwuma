@@ -7,11 +7,13 @@ import {
   BadgeCheck,
   Briefcase,
   Building2,
+  HelpCircle,
   Loader2,
   Lock,
   MapPin,
   Plus,
   Search,
+  ShieldX,
   Sparkles,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -433,6 +435,19 @@ function JobCard({
               className="border-emerald-500/30 bg-emerald-500/15 text-emerald-600"
             >
               <BadgeCheck className="mr-1 size-3" /> Visa sponsorship
+            </Badge>
+          )}
+          {visaOf(job) === 'no' && (
+            <Badge
+              variant="outline"
+              className="border-amber-500/30 bg-amber-500/15 text-amber-600"
+            >
+              <ShieldX className="mr-1 size-3" /> No sponsorship
+            </Badge>
+          )}
+          {visaOf(job) === 'unknown' && (
+            <Badge variant="outline" className="text-muted-foreground">
+              <HelpCircle className="mr-1 size-3" /> Visa not stated
             </Badge>
           )}
           {(job.company?.contacts ?? []).some((c) => c.email) && (

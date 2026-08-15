@@ -599,6 +599,8 @@ export const demoAds: Ad[] = [
     enabled: true,
     starts_at: null,
     ends_at: null,
+    image_url: null,
+    video_url: null,
     created_at: daysAgo(3),
     updated_at: daysAgo(1),
   },

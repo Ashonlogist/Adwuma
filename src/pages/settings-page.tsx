@@ -28,12 +28,14 @@ const BLANK_AD: AdInput = {
   enabled: true,
   starts_at: null,
   ends_at: null,
+  image_url: null,
+  video_url: null,
 }
 
 export function SettingsPage() {
   const { config, profile, refresh } = useAppState()
   const { isDemo, resetDemo } = useAuth()
-  const { mode: siteMode, refresh: refreshMonetization } = useMonetization()
+  const { mode: siteMode, refresh: refreshMonetization, trialEndsAt, isPremium } = useMonetization()
   const [modeSel, setModeSel] = useState<MonetizationMode>(siteMode)
   const [threshold, setThreshold] = useState(50)
   const [sendMethod, setSendMethod] = useState<'mailto' | 'api'>('mailto')
@@ -601,6 +603,19 @@ export function SettingsPage() {
                 </Button>
                 <span className="text-xs text-muted-foreground">Current: {siteMode}</span>
               </div>
+              {isPremium && (
+                <p className="mt-2 rounded-md border border-dashed bg-background/50 p-2 text-xs text-muted-foreground">
+                  Your account is covered by the 7-day trial
+                  {trialEndsAt ? ` (ends ${new Date(trialEndsAt).toLocaleDateString()})` : ''}
+                  , so gates stay open for you — the change applies to free users past their trial. Sign in with a
+                  fresh account to see the paywall exactly as users will.
+                </p>
+              )}
+              {!isPremium && siteMode !== 'free' && siteMode !== 'donation' && (
+                <p className="mt-2 rounded-md border border-dashed bg-background/50 p-2 text-xs text-muted-foreground">
+                  This mode is now live for every user — free accounts past their trial see the gates.
+                </p>
+              )}
             </div>
 
             <div className="space-y-3">
@@ -680,6 +695,22 @@ export function SettingsPage() {
                       <option value="feed">Job feed (card)</option>
                       <option value="sidebar">Sidebar (banner)</option>
                     </select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Image URL</Label>
+                    <Input
+                      value={draft.image_url ?? ''}
+                      onChange={(e) => setDraft({ ...draft, image_url: e.target.value.trim() || null })}
+                      placeholder="https://sponsor.example.com/banner.jpg"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Video URL (muted, loops)</Label>
+                    <Input
+                      value={draft.video_url ?? ''}
+                      onChange={(e) => setDraft({ ...draft, video_url: e.target.value.trim() || null })}
+                      placeholder="https://sponsor.example.com/spot.mp4"
+                    />
                   </div>
                   <label className="flex items-center gap-2 text-sm">
                     <Switch checked={draft.enabled} onCheckedChange={(v) => setDraft({ ...draft, enabled: v })} />

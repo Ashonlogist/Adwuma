@@ -218,6 +218,8 @@ export type Ad = {
   enabled: boolean
   starts_at: string | null
   ends_at: string | null
+  image_url: string | null
+  video_url: string | null
   created_at: string
   updated_at: string
 }
@@ -232,6 +234,8 @@ export type AdInput = {
   enabled: boolean
   starts_at: string | null
   ends_at: string | null
+  image_url: string | null
+  video_url: string | null
 }
 
 export type MonetizationMode = 'free' | 'donation' | 'freemium' | 'paywall'

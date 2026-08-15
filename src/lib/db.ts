@@ -1048,10 +1048,16 @@ export async function deleteAd(id: string): Promise<void> {
 // ---------------------------------------------------------------------------
 
 const DEFAULT_MODE: MonetizationMode = 'donation'
+const DEMO_SITE_MODE_KEY = 'adwuma_demo_site_mode'
+
+function demoMode(): MonetizationMode {
+  const v = localStorage.getItem(DEMO_SITE_MODE_KEY)
+  return v === 'free' || v === 'donation' || v === 'freemium' || v === 'paywall' ? v : DEFAULT_MODE
+}
 
 export async function getSiteConfig(): Promise<SiteConfig> {
   if (isDemo()) {
-    return { id: true, monetization_mode: 'donation', updated_at: '' }
+    return { id: true, monetization_mode: demoMode(), updated_at: '' }
   }
   const sb = getSupabase()!
   const { data, error } = await sb.from('site_config').select('*').eq('id', true).maybeSingle()
@@ -1061,7 +1067,10 @@ export async function getSiteConfig(): Promise<SiteConfig> {
 
 /** Admin only — flips the whole app's monetization model. RLS enforces this. */
 export async function setMonetizationMode(mode: MonetizationMode): Promise<void> {
-  if (isDemo()) return
+  if (isDemo()) {
+    localStorage.setItem(DEMO_SITE_MODE_KEY, mode)
+    return
+  }
   const sb = getSupabase()!
   const { error } = await sb
     .from('site_config')
@@ -1183,6 +1192,7 @@ export async function sendTestEmail(to: string): Promise<void> {
 export function resetDemoData() {
   demoCache = null
   localStorage.removeItem(DEMO_KEY)
+  localStorage.removeItem(DEMO_SITE_MODE_KEY)
 }
 
 export const isDemoMode = isDemo
