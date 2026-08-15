@@ -53,7 +53,7 @@ export function LandingPage() {
             Built for job seekers in Ghana &amp; beyond
           </div>
           <h1 className="mx-auto max-w-3xl text-4xl font-bold tracking-tight sm:text-6xl">
-            Your personal job-search assistant
+            Adwuma Wura — your personal job-search assistant
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground">
             Adwuma Wura helps you discover the right roles, spot the ones that offer
@@ -70,6 +70,24 @@ export function LandingPage() {
             <Button asChild variant="outline" size="lg">
               <Link to="/auth">Sign in</Link>
             </Button>
+          </div>
+        </section>
+
+        <section className="mx-auto w-full max-w-5xl px-4 pb-16">
+          <div className="rounded-xl border bg-card p-6 sm:p-8">
+            <h2 className="text-xl font-semibold">What is Adwuma Wura?</h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              Adwuma Wura is a job-search assistant for job seekers in Ghana and beyond. It
+              curates relevant job openings into one feed, flags roles that may offer visa
+              sponsorship, and turns your profile and a job description into a polished,
+              human application. You review every message and send it from your own Gmail
+              account — Adwuma Wura then tracks the thread and notifies you when an employer
+              replies.
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              You stay in control: nothing is ever sent without your approval, and you can
+              disconnect your Gmail account at any time.
+            </p>
           </div>
         </section>
 
