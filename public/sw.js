@@ -6,12 +6,15 @@
 //  - Hashed build assets (/assets/*): cache-first (immutable content hashes).
 //  - Icons / manifest: cache-first, tiny, in the precache list.
 
-const CACHE = 'adwuma-v2'
+const CACHE = 'adwuma-v3'
 const CORE = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(CORE)).then(() => self.skipWaiting()),
+    caches
+      .open(CACHE)
+      .then((cache) => Promise.allSettled(CORE.map((url) => cache.add(url))))
+      .then(() => self.skipWaiting()),
   )
 })
 
